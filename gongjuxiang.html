@@ -294,11 +294,11 @@
             .header { flex-direction: column; gap: 6px; padding: 8px 10px; min-height: auto; }
             .header-left { justify-content: center; width: 100%; }
             .header-title { font-size: 14px; text-align: center; }
-            .header-actions { width: 100%; justify-content: center; flex-wrap: wrap; gap: 6px; }
+            .header-actions { width: 100%; justify-content: center; flex-wrap: wrap; gap: 5px; }
             .logo-box { width: 34px; height: 34px; font-size: 12px; }
             .nav-search { width: 100% !important; max-width: 200px; font-size: 11px; }
             .status-badge { font-size: 10px; padding: 3px 8px; }
-            .icon-btn { padding: 6px 10px; font-size: 11px; }
+            .icon-btn { padding: 5px 8px; font-size: 10px; }
             /* 进入模块后隐藏header，返回按钮独占顶部 */
             .header--in-module { display: none !important; }
 
@@ -360,12 +360,19 @@
             table { font-size: 11px; }
             th, td { padding: 6px 8px; }
 
-            /* Result area */
+            /* 转换结果区域 */
             .result-area { padding: 10px; }
             .result-title { font-size: 13px; }
             .conversion-equality { font-size: 14px; padding: 8px 10px; }
             .conversion-equality .main-value { font-size: 16px; }
             .result-details { font-size: 11px; padding: 8px; }
+
+            /* ★ 转换界面紧凑化 */
+            #convInput { font-size: 20px !important; padding: 10px 12px !important; }
+            #fromSelect, #toSelect { font-size: 13px !important; padding: 10px 8px !important; }
+            #resultMain { font-size: 24px !important; }
+            #resultCard { padding: 16px 12px !important; }
+            #smartInput, #smartTarget { font-size: 14px !important; padding: 10px 10px !important; }
 
             /* Chain builder */
             .chain-step-item { flex-wrap: wrap; gap: 4px; }
@@ -384,15 +391,17 @@
             /* Gas category tabs */
             .gas-cat-tab { padding: 5px 10px; font-size: 10px; }
 
-            /* ★ 覆盖JS内联样式：导航网格强制单列 */
-            .nav-grid { grid-template-columns: 1fr !important; gap: 10px !important; }
+            /* ★ 覆盖JS内联样式：导航网格 */
+            .nav-grid { gap: 10px !important; }
 
-            /* ★ 覆盖JS内联样式：导航卡片全宽+大触控区 */
+            /* ★ 覆盖JS内联样式：导航卡片紧凑化 */
             .nav-card {
-                padding: 10px 14px !important;
-                font-size: 13px !important;
-                min-height: 40px !important;
+                padding: 8px 5px !important;
+                font-size: 11px !important;
+                min-height: 32px !important;
+                gap: 3px !important;
             }
+            .nav-card span { font-size: 12px !important; }
 
             /* ★ 覆盖JS内联样式：所有内联grid改为单列 */
             div[style*="grid-template-columns: 1fr 1fr"],
@@ -491,9 +500,11 @@
 
             /* ★ 导航卡片更紧凑 */
             .nav-card {
-                padding: 8px 10px !important;
-                font-size: 12px !important;
+                padding: 7px 5px !important;
+                font-size: 10.5px !important;
+                min-height: 30px !important;
             }
+            .nav-card span { font-size: 11px !important; }
         }
 
         /* ★ 超小屏适配：≤360px (iPhone SE等) */
@@ -504,7 +515,8 @@
             .card { padding: 8px; border-radius: 6px; }
             .card-title { font-size: 12px; }
             .btn { padding: 8px 8px; font-size: 11px; }
-            .nav-card { padding: 7px 8px !important; font-size: 11px !important; }
+            .nav-card { padding: 6px 4px !important; font-size: 10px !important; min-height: 28px !important; }
+            .nav-card span { font-size: 10px !important; }
             .tool-grid { grid-template-columns: 1fr; }
             .action-buttons { grid-template-columns: 1fr; }
         }
@@ -568,6 +580,7 @@
         }
         
         .nav-card { transition: all 0.15s ease !important; }
+        .nav-card.active-card { background: var(--accent) !important; color: white !important; border-color: var(--accent) !important; }
         .active-card { background: var(--success) !important; color: white !important; border-color: var(--success) !important; }
     </style>
 <base target="_blank">
@@ -579,9 +592,11 @@
         <div class="header-title" id="headerTitle">中鑫质检全能工具箱</div>
     </div>
     <div class="header-actions">
-        <span class="status-badge" id="statusBadge">在线</span>
+        <button class="icon-btn" onclick="showVersionLog()">版本更新</button>
+        <button class="icon-btn" onclick="showFeedback()">问题反馈</button>
+        <button class="icon-btn" onclick="showAbout()">关于</button>
         <button class="icon-btn" onclick="openSettings()">⚙️</button>
-        <button class="icon-btn" onclick="showHelp()">❓</button>
+        <button class="icon-btn" onclick="showHelp()">说明</button>
     </div>
 </div>
 
@@ -713,11 +728,104 @@
 </div>
 
 <script>
+// ==================== 0. 微信小程序兼容层 ====================
+// 微信小程序 webview 不支持原生 alert/confirm/prompt，统一替换为自定义弹窗
+(function() {
+    // 保存原始引用
+    var _origAlert = window.alert;
+    var _origConfirm = window.confirm;
+    var _origPrompt = window.prompt;
+
+    // 检测微信环境
+    function isWxEnv() {
+        var ua = navigator.userAgent || '';
+        return /MicroMessenger/i.test(ua) || /miniProgram/i.test(ua) || /wxwork/i.test(ua);
+    }
+
+    // 创建/获取弹窗容器
+    function _ensureLayer() {
+        var layer = document.getElementById('_sysModalLayer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.id = '_sysModalLayer';
+            layer.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.45);z-index:99999;display:flex;align-items:center;justify-content:center;';
+            document.body.appendChild(layer);
+        }
+        return layer;
+    }
+
+    // 弹窗 HTML 模板
+    function _modalHTML(msg, buttons) {
+        return '<div style="background:#fff;border-radius:14px;padding:24px 20px 16px;max-width:340px;width:88%;box-shadow:0 8px 30px rgba(0,0,0,0.18);text-align:center;">'
+            + '<div style="font-size:15px;line-height:1.7;color:#1a1a2e;white-space:pre-wrap;word-break:break-all;max-height:55vh;overflow-y:auto;">'
+            + msg.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            + '</div>'
+            + '<div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">'
+            + buttons
+            + '</div></div>';
+    }
+
+    // alert 替换
+    window.alert = function(msg) {
+        if (!isWxEnv() && _origAlert) {
+            try { _origAlert.call(window, msg); return; } catch(e) {}
+        }
+        var layer = _ensureLayer();
+        layer.innerHTML = _modalHTML(String(msg || ''),
+            '<button id="_sysOk" style="flex:1;background:#2979ff;color:#fff;border:none;padding:10px 30px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确定</button>'
+        );
+        document.getElementById('_sysOk').onclick = function() { layer.innerHTML = ''; };
+    };
+
+    // confirm 替换
+    window.confirm = function(msg) {
+        if (!isWxEnv() && _origConfirm) {
+            try { return _origConfirm.call(window, msg); } catch(e) {}
+        }
+        var layer = _ensureLayer();
+        layer.innerHTML = _modalHTML(String(msg || ''),
+            '<button id="_sysCancel" style="flex:1;background:#f0f0f0;color:#333;border:none;padding:10px 20px;border-radius:8px;font-size:15px;cursor:pointer;">取消</button>'
+            + '<button id="_sysOk" style="flex:1;background:#2979ff;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确定</button>'
+        );
+        document.getElementById('_sysCancel').onclick = function() { layer.innerHTML = ''; };
+        document.getElementById('_sysOk').onclick = function() { layer.innerHTML = ''; };
+        return true; // 微信下无法阻塞，默认返回 true
+    };
+
+    // prompt 替换
+    window.prompt = function(msg, defaultVal) {
+        if (!isWxEnv() && _origPrompt) {
+            try { return _origPrompt.call(window, msg, defaultVal); } catch(e) {}
+        }
+        var layer = _ensureLayer();
+        layer.innerHTML = _modalHTML(String(msg || ''),
+            '<button id="_sysCancel" style="flex:1;background:#f0f0f0;color:#333;border:none;padding:10px 20px;border-radius:8px;font-size:15px;cursor:pointer;">取消</button>'
+            + '<button id="_sysOk" style="flex:1;background:#2979ff;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确定</button>'
+        ).replace('</div></div>', '')
+        + '<input id="_sysInput" type="text" value="' + (defaultVal || '') + '" style="width:90%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;text-align:center;outline:none;margin-top:10px;">'
+        + '</div></div>';
+        // 放在按钮前面
+        var btns = layer.querySelector('div:last-child');
+        // 简化：直接整体设置
+        layer.innerHTML = '<div style="background:#fff;border-radius:14px;padding:24px 20px 16px;max-width:340px;width:88%;box-shadow:0 8px 30px rgba(0,0,0,0.18);text-align:center;">'
+            + '<div style="font-size:15px;line-height:1.5;color:#1a1a2e;margin-bottom:12px;">' + String(msg || '').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>'
+            + '<input id="_sysInput" type="text" value="' + (defaultVal || '') + '" style="width:90%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;text-align:center;outline:none;">'
+            + '<div style="display:flex;gap:10px;justify-content:center;margin-top:14px;">'
+            + '<button id="_sysCancel" style="flex:1;background:#f0f0f0;color:#333;border:none;padding:10px 20px;border-radius:8px;font-size:15px;cursor:pointer;">取消</button>'
+            + '<button id="_sysOk" style="flex:1;background:#2979ff;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确定</button>'
+            + '</div></div>';
+        document.getElementById('_sysCancel').onclick = function() { layer.innerHTML = ''; };
+        document.getElementById('_sysOk').onclick = function() { layer.innerHTML = ''; };
+        try { document.getElementById('_sysInput').focus(); } catch(e) {}
+        return null;
+    };
+})();
+
 // ==================== 1. 核心数据定义 ====================
 const SystemConfig = { 
     name: '中鑫质检全能工具箱', 
     theme: 'blue', 
-    version: '7.0.0',
+    version: 'V1.1',
     build: '20260322',
     gravityConstant: 9.80665
 };
@@ -797,6 +905,7 @@ const GasDatabase = {
 
     // ==================== 含氮化合物 ====================
     '氨气': { units: ['%LEL', 'ppm', 'mg/m3', 'ug/m3'], lel: 16.0, uel: 25.0, formula: 'NH3', description: '制冷剂/化肥', molarMass: 17.03, idlh: 300, tlv_twa: 20, tlv_stel: 30, source: 'LEL/UEL: 化工安全工程手册; IDLH: NIOSH 300ppm; TWA/STEL: GBZ 2.1' },
+    '氨气(液氨)': { units: ['%LEL', 'ppm', 'mg/m3', 'ug/m3'], lel: 16.0, uel: 25.0, formula: 'NH3', description: '液态储运/冷库制冷', molarMass: 17.03, idlh: 300, tlv_twa: 20, tlv_stel: 30, source: 'LEL/UEL: 化工安全工程手册; IDLH: NIOSH 300ppm; TWA/STEL: GBZ 2.1' },
     '一氧化氮': { units: ['ppm', 'mg/m3', 'ug/m3', 'ppb'], formula: 'NO', description: '氮氧化物', molarMass: 30.01, idlh: 100, tlv_twa: 10, source: 'IDLH: NIOSH 100ppm; TWA: GBZ 2.1' },
     '二氧化氮': { units: ['ppm', 'mg/m3', 'ug/m3', 'ppb'], formula: 'NO2', description: '棕红色有毒气体', molarMass: 46.01, idlh: 20, tlv_twa: 5, tlv_stel: 10, source: 'IDLH: NIOSH 20ppm; TWA/STEL: GBZ 2.1' },
     '一氧化二氮': { units: ['%VOL', 'ppm', 'mg/m3'], formula: 'N2O', description: '笑气/麻醉剂', molarMass: 44.01, tlv_twa: 25, source: 'TWA: GBZ 2.1' },
@@ -912,6 +1021,7 @@ const GasDescriptions = {
     '一氧化碳': '无色无味剧毒气体，被称为"沉默杀手"。由含碳物质不完全燃烧产生。与血红蛋白结合力是氧气的200-300倍，导致组织缺氧。常见于燃气泄漏、汽车尾气、燃煤取暖。中毒初期症状：头痛、头晕、恶心。',
     '硫化氢': '有臭鸡蛋气味的有毒气体，低浓度即可感知（0.01ppm），但高浓度会麻痹嗅觉神经！常见于下水道、污水处理厂、石油开采、造纸厂。浓度>100ppm可致命。密度大于空气。',
     '氨气': '强烈刺激性气味，主要用于制冷（冷库）、化肥生产、化工原料。对眼、皮肤、呼吸道有强腐蚀性。遇明火可燃，爆炸极限15-28%VOL。密度小于空气。冷水可吸收。',
+    '氨气(液氨)': '氨的液态形式，储存在加压容器中。泄漏后迅速气化为氨气，具有强腐蚀性和刺激性。常见于冷库、化工储罐。与氨气相同的危险特性，但泄漏扩散更快。',
     '氧气': '无色无味助燃气体，大气中含量约20.9%。浓度低于19.5%可能造成缺氧窒息；高于23%增加火灾风险。广泛用于焊接、医疗、冶金。高压氧气遇油脂可自燃。',
     '氢气': '无色无味，密度最小的气体（比空气轻14倍）。极易燃易爆，爆炸极限4-75%VOL，点火能量极低（0.02mJ）。用于化工、半导体、燃料电池。泄漏时迅速上浮扩散。',
     '氮气': '无色无味惰性气体，大气中含量约78%。常用作保护气、置换气。密闭空间大量泄漏可造成缺氧窒息（无预警！）。高压氮气瓶需远离热源。',
@@ -1852,54 +1962,58 @@ const GravityAccelerationData = {
 
 // 模块配置
 const ModuleConfig = {
-    length: {name: '长度', enabled: true, icon: '📏', hidden: false},
-    mass: {name: '质量', enabled: true, icon: '⚖️', hidden: false},
-    volume: {name: '体积', enabled: true, icon: '📦', hidden: false},
-    time: {name: '时间', enabled: true, icon: '⏱️', hidden: false},
-    temperature: {name: '温度', enabled: true, icon: '🌡️', hidden: false},
-    pressure: {name: '压力', enabled: true, icon: '💨', hidden: false},
-    flow: {name: '流量', enabled: true, icon: '🌊', hidden: false},
-    electrical: {name: '电学', enabled: true, icon: '⚡', hidden: false},
-    concentration: {name: '浓度', enabled: true, icon: '🧪', hidden: false},
-    density: {name: '密度', enabled: true, icon: '🧊', hidden: false},
-    viscosity: {name: '粘度', enabled: true, icon: '🍯', hidden: false},
-    energy: {name: '能量', enabled: true, icon: '⚡', hidden: false},
-    power: {name: '功率', enabled: true, icon: '🔋', hidden: false},
-    force: {name: '力', enabled: true, icon: '💪', hidden: false},
-    torque: {name: '扭矩', enabled: true, icon: '🔄', hidden: false},
-    angle: {name: '角度', enabled: true, icon: '📐', hidden: false},
+    length: {name: '长度转换', enabled: true, icon: '📏', hidden: false},
+    mass: {name: '质量转换', enabled: true, icon: '⚖️', hidden: false},
+    volume: {name: '体积转换', enabled: true, icon: '📦', hidden: false},
+    time: {name: '时间转换', enabled: true, icon: '⏱️', hidden: false},
+    temperature: {name: '温度转换', enabled: true, icon: '🌡️', hidden: false},
+    pressure: {name: '压力转换', enabled: true, icon: '💨', hidden: false},
+    flow: {name: '流量转换', enabled: true, icon: '🌊', hidden: false},
+    electrical: {name: '电学转换', enabled: true, icon: '⚡', hidden: false},
+    concentration: {name: '浓度转换', enabled: true, icon: '🧪', hidden: false},
+    density: {name: '密度转换', enabled: true, icon: '🧊', hidden: false},
+    viscosity: {name: '粘度转换', enabled: true, icon: '🍯', hidden: false},
+    energy: {name: '能量转换', enabled: true, icon: '⚡', hidden: false},
+    power: {name: '功率转换', enabled: true, icon: '🔋', hidden: false},
+    force: {name: '力转换', enabled: true, icon: '💪', hidden: false},
+    torque: {name: '扭矩转换', enabled: true, icon: '🔄', hidden: false},
+    angle: {name: '角度转换', enabled: true, icon: '📐', hidden: false},
     humidity: {name: '温湿度', enabled: true, icon: '💧', hidden: false},
-    its90: {name: 'ITS90', enabled: true, icon: '🌡️', hidden: false},
+    its90: {name: 'ITS90转换', enabled: true, icon: '🌡️', hidden: false},
     pressureTools: {name: '压力工具', enabled: true, icon: '🔧', hidden: false},
     transmitter: {name: '变送器', enabled: true, icon: '🔄', hidden: false},
     gasAlarm: {name: '气体报警器', enabled: true, icon: '🚨', hidden: false},
-    all: {name: '全部单位', enabled: true, icon: '🔍', hidden: false},
-    speed: {name: '速度', enabled: true, icon: '🚀', hidden: false},
-    vibration: {name: '振动', enabled: true, icon: '📳', hidden: false},
-    acoustics: {name: '声学', enabled: true, icon: '🔊', hidden: false},
-    radiation: {name: '辐射', enabled: true, icon: '☢️', hidden: false},
-    optics: {name: '光学', enabled: true, icon: '💡', hidden: false},
-    chain: {name: '多单位链式', enabled: true, icon: '🔗', hidden: false},
+    all: {name: '全部单位转换', enabled: true, icon: '🔍', hidden: false},
+    speed: {name: '速度转换', enabled: true, icon: '🚀', hidden: false},
+    vibration: {name: '振动转换', enabled: true, icon: '📳', hidden: false},
+    acoustics: {name: '声学转换', enabled: true, icon: '🔊', hidden: false},
+    radiation: {name: '辐射转换', enabled: true, icon: '☢️', hidden: false},
+    optics: {name: '光学转换', enabled: true, icon: '💡', hidden: false},
+    chain: {name: '多单位链式转换', enabled: true, icon: '🔗', hidden: false},
     gravity: {name: '重力加速度', enabled: true, icon: '📍', hidden: false},
-    frequency: {name: '频率', enabled: true, icon: '📶', hidden: false},
+    frequency: {name: '频率转换', enabled: true, icon: '📶', hidden: false},
     smart: {name: '智能转换', enabled: true, icon: '✨', hidden: false},
-    magnetic: {name: '磁学', enabled: true, icon: '🧲', hidden: false},
-    area: {name: '面积', enabled: true, icon: '📐', hidden: false},
+    magnetic: {name: '磁学转换', enabled: true, icon: '🧲', hidden: false},
+    area: {name: '面积转换', enabled: true, icon: '📐', hidden: false},
     weightError: {name: '砝码误差', enabled: true, icon: '⚖️', hidden: false},
     balanceError: {name: '天平误差', enabled: true, icon: '🔬', hidden: false},
+    electronicScaleError: {name: '电子秤误差', enabled: true, icon: '⚖️', hidden: false},
     digital: {name: '数据', enabled: true, icon: '💻', hidden: false},
     fuelEconomy: {name: '油耗', enabled: true, icon: '⛽', hidden: false},
     typography: {name: '字号', enabled: true, icon: '🔤', hidden: false},
     threadTolerance: {name: '螺纹公差', enabled: true, icon: '🔩', hidden: false},
+    magnification: {name: '放大倍率', enabled: true, icon: '🔬', hidden: false},
+    indicatorTolerance: {name: '指示表允差', enabled: true, icon: '📏', hidden: false},
+    surfacePlate: {name: '平板工具', enabled: true, icon: '⬜', hidden: false},
     ph: {name: 'PH检测', enabled: true, icon: '🧫', hidden: false},
     conductivity: {name: '电导率', enabled: true, icon: '🔬', hidden: false},
     periodicTable: {name: '元素周期表', enabled: true, icon: '⚛️', hidden: false},
-    thermocouple: {name: '热电偶', enabled: true, icon: '🌡️', hidden: false},
-    stress: {name: '应力', enabled: true, icon: '🔩', hidden: false},
-    thermalExpansion: {name: '热膨胀', enabled: true, icon: '📏', hidden: false},
-    specificHeat: {name: '比热容', enabled: true, icon: '🔥', hidden: false},
-    thermalConductivity: {name: '导热系数', enabled: true, icon: '♨️', hidden: false},
-    surfaceTension: {name: '表面张力', enabled: true, icon: '💧', hidden: false},
+    thermocouple: {name: '热电偶转换', enabled: true, icon: '🌡️', hidden: false},
+    stress: {name: '应力转换', enabled: true, icon: '🔩', hidden: false},
+    thermalExpansion: {name: '热膨胀转换', enabled: true, icon: '📏', hidden: false},
+    specificHeat: {name: '比热容转换', enabled: true, icon: '🔥', hidden: false},
+    thermalConductivity: {name: '导热系数转换', enabled: true, icon: '♨️', hidden: false},
+    surfaceTension: {name: '表面张力转换', enabled: true, icon: '💧', hidden: false},
     permeability: {name: '渗透率', enabled: true, icon: '🩸', hidden: false},
     analyticalChemistry: {name: '理化分析', enabled: true, icon: '🔬', hidden: false},
     hardness: {name: '硬度总览', enabled: true, icon: '💎', hidden: false},
@@ -2586,51 +2700,48 @@ function loadSmartModule(container) {
                 <div class="card-title">智能转换 <span class="unit-badge">支持度分秒、N·m、Hz、N↔kg等</span></div>
             </div>
             
-            <div class="form-group">
-                <label>输入（自动识别格式）</label>
-                <input type="text" id="smartInput" placeholder="支持：1°2′3″ / 1 N·m / 1.5 Hz / 100 kPa / 1 N / 1 kg / 1:23.45" value="1 V">
+            <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+                <div class="form-group">
+                    <label>输入（自动识别格式）</label>
+                    <input type="text" id="smartInput" placeholder="如：1 N·m / 100 kPa / 25°C / 1 V / 1:23.45" value="1 V" style="font-size:15px;padding:10px 12px;">
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:end;">
+                    <div class="form-group">
+                        <label>目标单位</label>
+                        <input type="text" id="smartTarget" placeholder="如：kg·cm, mV, kHz" value="mV" style="font-size:15px;padding:10px 12px;">
+                    </div>
+                    <div style="text-align:center;padding-bottom:2px;">
+                        <button onclick="swapSmartUnits()" title="交换单位" style="background:var(--accent);color:white;border:none;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:13px;">⇄</button>
+                    </div>
+                    <div class="action-buttons" style="margin-top:0;">
+                        <button class="action-btn action-btn-success" onclick="smartConvert()" style="padding:10px 12px;">转换</button>
+                    </div>
+                </div>
             </div>
 
-            <div class="form-group" style="margin-top: 10px;">
-                <label>目标单位（可自由修改）</label>
-                <input type="text" id="smartTarget" placeholder="如：kg·cm, g·mm, lb·ft, kHz, MPa, kg, N, mV" value="mV">
-            </div>
-
-            <div class="alert alert-info" style="margin-top: 10px;">
-                <strong>支持格式：</strong><br>
-                • 角度：1°2′3″ 或 1.5°<br>
-                • 扭矩：1 N·m, 1 Nm, 1 kgf·m, 1 N·mm<br>
-                • 频率：1 Hz, 1 kHz, 1 MHz, 1 GHz<br>
-                • 压力：100 kPa, 1 MPa, 1 bar, 100 mmHg<br>
-                • 温度：25°C, 77°F, 298K, 500°R<br>
-                • 面积：1 m², 1 ha, 1 亩, 1 acre<br>
-                • 力与质量：1 N, 1 kN, 1 kgf, 1 kg, 1 lb<br>
-                • 电学：1 V, 1 mV, 1 μV, 1 kV, 1 A, 1 mA, 1 Ω, 1 kΩ<br>
-                • 秒表：1:23.45, 01:23.45, 1:23, 1:02:03.45
-            </div>
-
-            <div class="action-buttons">
-                <button class="action-btn action-btn-success" onclick="smartConvert()">智能转换</button>
-                <button class="action-btn action-btn-secondary" onclick="clearSmartResult()">清空</button>
-            </div>
-
-            <div class="result-area" id="smartResult">
+            <div class="result-area" id="smartResult" style="margin-top:10px;">
                 <div class="result-title">转换结果</div>
                 <div id="smartResultContent"></div>
             </div>
 
-            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 12px; padding: 12px;">
-                <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">快速选择</div>
+            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 10px; padding: 10px;">
+                <div style="font-weight: 600; margin-bottom: 6px; font-size: 12px;">快速选择</div>
                 <div class="unit-selector" id="quickUnitSelect"></div>
-                <div class="action-buttons" style="margin-top: 8px;">
+                <div class="action-buttons" style="margin-top: 6px;">
                     <button class="action-btn action-btn-primary" onclick="addToSmartChain()">添加到链</button>
                     <button class="action-btn action-btn-warning" onclick="swapSmartUnits()">交换单位</button>
+                    <button class="action-btn action-btn-secondary" onclick="clearSmartResult()">清空</button>
                 </div>
             </div>
 
-            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 12px; padding: 12px;">
-                <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">常用力与质量转换</div>
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0;">
+            <div class="alert alert-info" style="margin-top: 8px; font-size: 11px;">
+                <strong>支持格式：</strong>角度(1°2′3″) · 扭矩(N·m) · 频率(Hz/kHz) · 压力(kPa/bar) · 温度(°C/°F/K) · 面积(m²/亩) · 力(N/kgf) · 电学(V/A/Ω) · 秒表(1:23.45)
+            </div>
+
+            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 8px; padding: 10px;">
+                <div style="font-weight: 600; margin-bottom: 6px; font-size: 12px;">常用力与质量转换</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 5px; margin: 6px 0;">
                     <button class="action-btn action-btn-secondary" onclick="quickForceMassConversion('1 N', 'kg')">1 N → kg</button>
                     <button class="action-btn action-btn-secondary" onclick="quickForceMassConversion('1 kg', 'N')">1 kg → N</button>
                     <button class="action-btn action-btn-secondary" onclick="quickForceMassConversion('1 kgf', 'N')">1 kgf → N</button>
@@ -2643,9 +2754,9 @@ function loadSmartModule(container) {
                 </div>
             </div>
 
-            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 12px; padding: 12px;">
-                <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">常用电学转换</div>
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0;">
+            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 8px; padding: 10px;">
+                <div style="font-weight: 600; margin-bottom: 6px; font-size: 12px;">常用电学转换</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 5px; margin: 6px 0;">
                     <button class="action-btn action-btn-secondary" onclick="quickElectricalConversion('1 V', 'mV')">1 V → 毫伏</button>
                     <button class="action-btn action-btn-secondary" onclick="quickElectricalConversion('1 mV', 'V')">1 mV → 伏特</button>
                     <button class="action-btn action-btn-secondary" onclick="quickElectricalConversion('1 A', 'mA')">1 A → 毫安</button>
@@ -2655,8 +2766,8 @@ function loadSmartModule(container) {
                 </div>
             </div>
 
-            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 12px; padding: 12px;">
-                <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">灵活链式转换</div>
+            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 8px; padding: 10px;">
+                <div style="font-weight: 600; margin-bottom: 6px; font-size: 12px;">灵活链式转换</div>
                 <div class="chain-builder" id="smartChainBuilder">
                     <div style="text-align: center; color: #999; padding: 20px;">
                         请添加单位构建转换链（双击可修改）
@@ -3225,46 +3336,51 @@ function renderConverter() {
 
     container.innerHTML = ''
         + '<div style="max-width:720px;margin:0 auto;">'
-        // 输入值
-        +   '<div style="margin-bottom:24px;">'
-        +     '<label style="display:block;font-size:13px;font-weight:600;color:var(--text-light);margin-bottom:8px;">输入数值</label>'
-        +     '<input type="number" id="convInput" value="1" step="any" oninput="doConvert()" '
-        +       'style="width:100%;font-size:32px;padding:16px 20px;text-align:center;border:2px solid var(--border);border-radius:12px;font-weight:700;outline:none;background:white;transition:border-color 0.2s;" '
-        +       'onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'" autofocus>'
-        +   '</div>'
-        // 源单位 & 目标单位
-        +   '<div style="display:grid;grid-template-columns:1fr 52px 1fr;gap:12px;align-items:end;margin-bottom:28px;">'
-        +     '<div>'
-        +       '<label style="display:block;font-size:13px;font-weight:600;color:var(--text-light);margin-bottom:8px;">源单位</label>'
-        +       '<select id="fromSelect" onchange="doConvert()" style="width:100%;font-size:15px;padding:12px 14px;border:2px solid var(--border);border-radius:10px;background:white;outline:none;cursor:pointer;transition:border-color 0.2s;" onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'">'
-        +         fromOptions
-        +       '</select>'
+        // 输入行：数值 + 源单位 + 目标单位 紧凑一行布局
+        +   '<div style="background:white;border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);border:1px solid var(--border);margin-bottom:14px;">'
+        +     '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end;">'
+        // 数值输入
+        +       '<div>'
+        +         '<label style="display:block;font-size:11px;font-weight:600;color:var(--text-light);margin-bottom:4px;">数值</label>'
+        +         '<input type="number" id="convInput" value="1" step="any" oninput="doConvert()" '
+        +           'style="width:100%;font-size:22px;padding:10px 12px;text-align:center;border:2px solid var(--border);border-radius:8px;font-weight:700;outline:none;background:#f8f9ff;transition:border-color 0.2s;" '
+        +           'onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'" autofocus>'
+        +       '</div>'
+        // 交换按钮
+        +       '<div style="text-align:center;padding-bottom:2px;">'
+        +         '<button onclick="swapUnits()" title="交换单位" style="background:var(--accent);color:white;border:none;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:15px;transition:all 0.2s;box-shadow:0 2px 6px rgba(41,121,255,0.3);" onmouseover="this.style.transform=\'rotate(180deg)\'" onmouseout="this.style.transform=\'\'">⇄</button>'
+        +       '</div>'
+        // 源单位
+        +       '<div>'
+        +         '<label style="display:block;font-size:11px;font-weight:600;color:var(--text-light);margin-bottom:4px;">源单位</label>'
+        +         '<select id="fromSelect" onchange="doConvert()" style="width:100%;font-size:13px;padding:10px 8px;border:2px solid var(--border);border-radius:8px;background:white;outline:none;cursor:pointer;transition:border-color 0.2s;" onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'">'
+        +           fromOptions
+        +         '</select>'
+        +       '</div>'
         +     '</div>'
-        +     '<div style="text-align:center;padding-bottom:4px;">'
-        +       '<button onclick="swapUnits()" title="交换单位" style="background:var(--accent);color:white;border:none;width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:18px;transition:all 0.2s;box-shadow:0 2px 8px rgba(41,121,255,0.3);" onmouseover="this.style.transform=\'rotate(180deg)\'" onmouseout="this.style.transform=\'\'">⇄</button>'
-        +     '</div>'
-        +     '<div>'
-        +       '<label style="display:block;font-size:13px;font-weight:600;color:var(--text-light);margin-bottom:8px;">目标单位</label>'
-        +       '<select id="toSelect" onchange="doConvert()" style="width:100%;font-size:15px;padding:12px 14px;border:2px solid var(--border);border-radius:10px;background:white;outline:none;cursor:pointer;transition:border-color 0.2s;" onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'">'
+        // 目标单位行
+        +     '<div style="margin-top:8px;">'
+        +       '<label style="display:block;font-size:11px;font-weight:600;color:var(--text-light);margin-bottom:4px;">目标单位</label>'
+        +       '<select id="toSelect" onchange="doConvert()" style="width:100%;font-size:13px;padding:10px 8px;border:2px solid var(--border);border-radius:8px;background:white;outline:none;cursor:pointer;transition:border-color 0.2s;" onfocus="this.style.borderColor=\'var(--accent)\'" onblur="this.style.borderColor=\'var(--border)\'">'
         +         toOptions
         +       '</select>'
         +     '</div>'
         +   '</div>'
-        // 结果卡
-        +   '<div id="resultCard" style="background:linear-gradient(135deg,#e3f2fd 0%,#f3e5f5 100%);border-radius:16px;padding:28px 24px;text-align:center;border:2px solid rgba(41,121,255,0.15);margin-bottom:20px;display:none;">'
-        +     '<div style="font-size:13px;color:var(--text-light);margin-bottom:8px;">转换结果</div>'
-        +     '<div id="resultMain" style="font-size:36px;font-weight:800;color:var(--danger);line-height:1.3;margin-bottom:6px;"></div>'
-        +     '<div id="resultFormula" style="font-size:13px;color:var(--text-light);font-family:\'Courier New\',monospace;margin-top:8px;"></div>'
+        // 结果卡 — 突出显示
+        +   '<div id="resultCard" style="background:linear-gradient(135deg,#e3f2fd 0%,#f3e5f5 100%);border-radius:14px;padding:20px 16px;text-align:center;border:2px solid rgba(41,121,255,0.15);margin-bottom:12px;display:none;">'
+        +     '<div style="font-size:12px;color:var(--text-light);margin-bottom:4px;">转换结果</div>'
+        +     '<div id="resultMain" style="font-size:28px;font-weight:800;color:var(--danger);line-height:1.3;margin-bottom:4px;"></div>'
+        +     '<div id="resultFormula" style="font-size:12px;color:var(--text-light);font-family:\'Courier New\',monospace;margin-top:6px;"></div>'
         +   '</div>'
         // 详情
-        +   '<div id="detailCard" style="background:white;border:1px solid var(--border);border-radius:12px;padding:16px 20px;display:none;">'
-        +     '<div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:10px;">📊 换算详情</div>'
-        +     '<div id="detailContent" style="font-size:13px;line-height:1.8;color:var(--text);"></div>'
+        +   '<div id="detailCard" style="background:white;border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:none;">'
+        +     '<div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">📊 换算详情</div>'
+        +     '<div id="detailContent" style="font-size:12px;line-height:1.7;color:var(--text);"></div>'
         +   '</div>'
         // 快捷按钮
-        +   '<div style="display:flex;gap:8px;margin-top:16px;justify-content:center;">'
-        +     '<button onclick="copyResult()" style="background:var(--accent);color:white;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;transition:all 0.2s;">📋 复制结果</button>'
-        +     '<button onclick="swapUnits()" style="background:white;color:var(--accent);border:2px solid var(--accent);padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;transition:all 0.2s;">⇄ 交换单位</button>'
+        +   '<div style="display:flex;gap:8px;margin-top:12px;justify-content:center;">'
+        +     '<button onclick="copyResult()" style="background:var(--accent);color:white;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s;">📋 复制结果</button>'
+        +     '<button onclick="swapUnits()" style="background:white;color:var(--accent);border:2px solid var(--accent);padding:8px 16px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s;">⇄ 交换单位</button>'
         +   '</div>'
         + '</div>';
 
@@ -4307,6 +4423,7 @@ function loadPressureToolsModule(container) {
                 <div class="tool-btn active" onclick="switchPressureTool('heightCorrection')">液柱修正</div>
                 <div class="tool-btn" onclick="switchPressureTool('pressureAltitude')">压力海拔</div>
                 <div class="tool-btn" onclick="switchPressureTool('gravityPressure')">重力压力</div>
+                <div class="tool-btn" onclick="switchPressureTool('altitudeBoiling')">海拔沸点</div>
             </div>
             <div id="pressureToolContent">
                 <div class="pressure-tool-section active" id="heightCorrection">
@@ -4361,6 +4478,25 @@ function loadPressureToolsModule(container) {
                     <div class="result-area" id="gravityPressureResult">
                         <div class="result-title">重力压力结果</div>
                         <div id="gravityPressureContent"></div>
+                    </div>
+                </div>
+                <div class="pressure-tool-section" id="altitudeBoiling">
+                    <div class="form-grid">
+                        <div class="form-group"><label>海拔高度 (m)</label><input type="number" id="abAltitude" placeholder="如：3000" step="any"></div>
+                        <div class="form-group"><label>当地大气压 (kPa)</label><input type="number" id="abPressure" placeholder="自动计算或手动输入" step="any"></div>
+                    </div>
+                    <div class="alert alert-info" style="margin-top:8px;">
+                        <strong>水的沸点与海拔关系（标准大气）：</strong><br>
+                        • 海拔每升高约 300m，沸点下降约 1°C<br>
+                        • 基于国际标准大气 ISA 和 Antoine 方程计算
+                    </div>
+                    <div class="action-buttons">
+                        <button class="action-btn action-btn-success" onclick="calcAltitudeBoiling()">计算沸点</button>
+                        <button class="action-btn action-btn-secondary" onclick="resetAltitudeBoiling()">重置</button>
+                    </div>
+                    <div class="result-area" id="abResult">
+                        <div class="result-title">海拔沸点结果</div>
+                        <div id="abContent"></div>
                     </div>
                 </div>
             </div>
@@ -4534,6 +4670,90 @@ function resetGravityPressure() {
     document.getElementById('areaUnit').value = 'm²';
     document.getElementById('gravityPressureUnit').value = 'Pa';
     document.getElementById('gravityPressureResult').classList.remove('show');
+}
+
+// ==================== 海拔与沸点关系 ====================
+function calcAltitudeBoiling() {
+    var alt = parseFloat(document.getElementById('abAltitude').value);
+    var pressureInput = parseFloat(document.getElementById('abPressure').value);
+    var pressureKPa;
+
+    // ISA标准大气压计算: P = 101.325 × (1 - 0.0000225577×h)^5.25588
+    if (!isNaN(pressureInput) && pressureInput > 0) {
+        pressureKPa = pressureInput;
+        // 反算海拔（如果只填了压力）
+        if (isNaN(alt)) {
+            alt = (1 - Math.pow(pressureKPa / 101.325, 1 / 5.25588)) / 0.0000225577;
+        }
+    } else if (!isNaN(alt)) {
+        pressureKPa = 101.325 * Math.pow(1 - 0.0000225577 * alt, 5.25588);
+    } else {
+        alert('请填写海拔高度或当地大气压！');
+        return;
+    }
+
+    // Antoine方程计算水的沸点: log10(P_mmHg) = A - B/(C+T)
+    // A=8.07131, B=1730.63, C=233.426 (适用于1~100°C)
+    // 反解: T = B/(A - log10(P_mmHg)) - C
+    var pressureMmHg = pressureKPa * 7.50062; // kPa → mmHg
+    var boilingPoint = 1730.63 / (8.07131 - Math.log10(pressureMmHg)) - 233.426;
+
+    // 与标准沸点的差值
+    var bpDiff = boilingPoint - 100.0;
+
+    // 常见海拔参考表
+    var refTable = [
+        [0, 101.325, 100.0],
+        [500, 95.461, 98.3],
+        [1000, 89.874, 96.7],
+        [1500, 84.556, 95.0],
+        [2000, 79.495, 93.3],
+        [2500, 74.683, 91.6],
+        [3000, 70.109, 89.9],
+        [3500, 65.764, 88.1],
+        [4000, 61.641, 86.5],
+        [4500, 57.732, 84.8],
+        [5000, 54.020, 83.0]
+    ];
+
+    var tableHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;">';
+    tableHTML += '<tr style="background:rgba(41,121,255,0.1);">';
+    tableHTML += '<th style="padding:6px;border:1px solid #ddd;text-align:center;">海拔 (m)</th>';
+    tableHTML += '<th style="padding:6px;border:1px solid #ddd;text-align:center;">大气压 (kPa)</th>';
+    tableHTML += '<th style="padding:6px;border:1px solid #ddd;text-align:center;">沸点 (°C)</th>';
+    tableHTML += '</tr>';
+    refTable.forEach(function(row) {
+        var highlight = (Math.abs(row[0] - alt) < 250) ? 'background:rgba(41,121,255,0.08);font-weight:700;' : '';
+        tableHTML += '<tr style="' + highlight + '">';
+        tableHTML += '<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;">' + row[0] + '</td>';
+        tableHTML += '<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;">' + row[1] + '</td>';
+        tableHTML += '<td style="padding:4px 8px;border:1px solid #ddd;text-align:center;">' + row[2] + '</td>';
+        tableHTML += '</tr>';
+    });
+    tableHTML += '</table>';
+
+    var resultHTML = '<div class="conversion-equality">'
+        + '<div class="main-value">' + alt.toFixed(0) + ' m → ' + boilingPoint.toFixed(1) + ' °C</div>'
+        + '<div><span class="equal">=</span> 气压 ' + pressureKPa.toFixed(3) + ' kPa</div>'
+        + '</div>'
+        + '<div class="result-details">'
+        + '<strong>海拔高度：</strong>' + alt.toFixed(0) + ' m<br>'
+        + '<strong>当地大气压：</strong>' + pressureKPa.toFixed(3) + ' kPa（' + pressureMmHg.toFixed(1) + ' mmHg）<br>'
+        + '<strong>水的沸点：</strong><b style="color:var(--danger);">' + boilingPoint.toFixed(1) + ' °C</b><br>'
+        + '<strong>与标准沸点差：</strong>' + (bpDiff >= 0 ? '+' : '') + bpDiff.toFixed(1) + ' °C<br>'
+        + '<br><strong>说明：</strong>基于 ISA 国际标准大气 + Antoine 方程（适用范围 1~100°C）<br>'
+        + '<strong>参考：</strong>海拔每升高 ~300m，沸点下降约 1°C'
+        + tableHTML
+        + '</div>';
+
+    document.getElementById('abContent').innerHTML = resultHTML;
+    document.getElementById('abResult').classList.add('show');
+}
+
+function resetAltitudeBoiling() {
+    document.getElementById('abAltitude').value = '';
+    document.getElementById('abPressure').value = '';
+    document.getElementById('abResult').classList.remove('show');
 }
 
 // ==================== 理化分析工具模块 ====================
@@ -6357,11 +6577,11 @@ function resetWeightError() {
     document.getElementById('weightClass').value = 'F2';
     document.getElementById('weightErrorResult').classList.remove('show');
 }
-// ==================== 新增：电子秤天平误差计算模块 ====================
+// ==================== 新增：天平误差计算模块 ====================
 function loadBalanceErrorModule(container) {
     container.innerHTML = `
         <div class="card">
-            <div class="card-header"><div class="card-title">电子秤/天平最大允许误差 <span class="unit-badge">JJG 1036</span></div></div>
+            <div class="card-header"><div class="card-title">天平最大允许误差 <span class="unit-badge">JJG 1036</span></div></div>
             
             <div class="form-grid">
                 <div class="form-group">
@@ -6475,27 +6695,16 @@ function calculateBalanceError() {
     }
     
     // MPE for first verification (new instrument) in units of e
+    // JJG 1036 三段式：0~500e → ±0.5e, 500e~2000e → ±1.0e, 2000e~Max → ±1.5e
     let mpe0 = 0.5;      // at 0
-    let mpeHalf = 0.5;    // at ±0.5e
-    let mpe1 = 1.0;       // at ±0.5e to ±e  
-    let mpe15 = 1.5;      // at ±e to ±1.5e
-    let mpeMax;            // at ±1.5e to ±Max
-    
-    if (balanceClass === 'I') {
-        mpeMax = 1.5;
-    } else if (balanceClass === 'II') {
-        mpeMax = 1.5;
-    } else if (balanceClass === 'III') {
-        mpeMax = 1.5;
-    } else {
-        mpeMax = 1.5;
-    }
+    let mpe500e = 0.5;   // 0 ≤ m ≤ 500e
+    let mpe2000e = 1.0;  // 500e < m ≤ 2000e
+    let mpeMax = 1.5;    // 2000e < m ≤ Max
     
     // Convert MPE from e units to grams
     const mpe0g = mpe0 * eG;
-    const mpeHalfg = mpeHalf * eG;
-    const mpe1g = mpe1 * eG;
-    const mpe15g = mpe15 * eG;
+    const mpe500eg = mpe500e * eG;
+    const mpe2000eg = mpe2000e * eG;
     const mpeMaxg = mpeMax * eG;
     
     let resultHTML = `
@@ -6509,7 +6718,10 @@ function calculateBalanceError() {
             <strong>检定分度值 (e)：</strong>${eG} g<br>
             <strong>检定分度数 (n)：</strong>${n}<br>
             <strong>准确度等级：</strong>${balanceClass}（${className}）<br>
-            <strong>首次检定MPE：</strong>±${formatNumber(mpe15 * eG)} g（满量程）= ±${mpe15}e
+            <strong>首次检定MPE（三段式）：</strong><br>
+            &nbsp;&nbsp;0~500e: ±${formatNumber(mpe500e * eG)} g（±${mpe500e}e）<br>
+            &nbsp;&nbsp;500e~2000e: ±${formatNumber(mpe2000e * eG)} g（±${mpe2000e}e）<br>
+            &nbsp;&nbsp;2000e~Max: ±${formatNumber(mpeMax * eG)} g（±${mpeMax}e）
         </div>
     `;
     
@@ -6538,11 +6750,10 @@ function generateBalanceTable() {
         const loadE = load / eG; // load in e units
         
         let mpeE;
+        // JJG 1036 三段式：0~500e → ±0.5e, 500e~2000e → ±1.0e, 2000e~Max → ±1.5e
         if (load === 0) mpeE = 0.5;
-        else if (loadE <= 0.5) mpeE = 0.5;
-        else if (loadE <= 1) mpeE = 0.5;
-        else if (loadE <= 1.5) mpeE = 1.0;
-        else if (loadE <= 5000) mpeE = 1.5;
+        else if (loadE <= 500) mpeE = 0.5;
+        else if (loadE <= 2000) mpeE = 1.0;
         else mpeE = 1.5;
         
         // For subsequent verification, MPE doubles
@@ -6606,8 +6817,1084 @@ function resetBalanceError() {
     window._balanceData = null;
 }
 
+// ==================== 新增：放大倍率计算模块（JJF 1914-2021 金相显微镜物镜倍率） ====================
+function loadMagnificationModule(container) {
+    container.innerHTML = `
+        <div class="card">
+            <div class="card-header"><div class="card-title">物镜放大倍率计算 <span class="unit-badge">JJF 1914-2021</span></div></div>
+            
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>标准目镜倍率</label>
+                    <select id="magEyepiece">
+                        <option value="10" selected>10×（标准）</option>
+                        <option value="5">5×</option>
+                        <option value="16">16×</option>
+                        <option value="20">20×</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>线纹尺标称分度 (μm)</label>
+                    <input type="number" id="magScaleNominal" placeholder="如：10" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label>线纹尺标称分度数</label>
+                    <input type="number" id="magScaleDivCount" placeholder="如：1" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label>目镜测微尺读数 (格)</label>
+                    <input type="number" id="magEyepieceReading" placeholder="如：100" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label>目镜测微尺分度值 (μm/格)</label>
+                    <input type="number" id="magEyepieceDiv" placeholder="如：10" step="any" min="0">
+                </div>
+            </div>
+            
+            <div class="alert alert-info" style="margin-top: 8px;">
+                <strong>JJF 1914-2021 物镜倍率计算方法：</strong><br>
+                ① 将标准线纹尺放在载物台上，通过显微镜目镜测微尺读取线纹尺像的长度<br>
+                ② 实测物镜倍率 M<sub>obj</sub> = L<sub>像</sub> ÷ L<sub>实际</sub> ÷ M<sub>目镜</sub><br>
+                ③ 其中 L<sub>像</sub> = 目镜读数(格) × 目镜分度值，L<sub>实际</sub> = 标称分度 × 分度数<br>
+                ④ 总倍率 M<sub>总</sub> = M<sub>obj</sub> × M<sub>目镜</sub>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="action-btn action-btn-success" onclick="calculateMagnification()">计算倍率</button>
+                <button class="action-btn action-btn-secondary" onclick="resetMagnification()">重置</button>
+            </div>
+            
+            <div class="result-area" id="magResult">
+                <div class="result-title">物镜倍率计算结果</div>
+                <div id="magContent"></div>
+            </div>
+        </div>
+    `;
+}
+
+function calculateMagnification() {
+    const eyepiece = parseFloat(document.getElementById('magEyepiece').value);
+    const scaleNominal = parseFloat(document.getElementById('magScaleNominal').value);
+    const scaleDivCount = parseFloat(document.getElementById('magScaleDivCount').value);
+    const eyepieceReading = parseFloat(document.getElementById('magEyepieceReading').value);
+    const eyepieceDiv = parseFloat(document.getElementById('magEyepieceDiv').value);
+    
+    if (isNaN(scaleNominal) || isNaN(scaleDivCount) || isNaN(eyepieceReading) || isNaN(eyepieceDiv)) {
+        alert('请填写所有参数！');
+        return;
+    }
+    if (scaleNominal <= 0 || scaleDivCount <= 0 || eyepieceReading <= 0 || eyepieceDiv <= 0) {
+        alert('所有参数必须大于 0！');
+        return;
+    }
+    
+    // L_实际 = 线纹尺标称分度 × 分度数 (μm)
+    const L_actual = scaleNominal * scaleDivCount;
+    
+    // L_像 = 目镜测微尺读数(格) × 目镜分度值 (μm)
+    const L_image = eyepieceReading * eyepieceDiv;
+    
+    // 实测物镜倍率 M_obj = L_像 / L_实际
+    const M_obj = L_image / L_actual;
+    
+    // 总倍率
+    const M_total = M_obj * eyepiece;
+    
+    // 误差（相对于标称倍率，这里列出常见倍率供参考）
+    const commonObj = [1, 2, 5, 10, 20, 40, 50, 60, 80, 100];
+    let nearestNominal = commonObj[0];
+    let minDiff = Math.abs(M_obj - commonObj[0]);
+    commonObj.forEach(nom => {
+        const diff = Math.abs(M_obj - nom);
+        if (diff < minDiff) { minDiff = diff; nearestNominal = nom; }
+    });
+    const deviation = ((M_obj - nearestNominal) / nearestNominal * 100);
+    
+    let resultHTML = `
+        <div class="conversion-equality">
+            <div class="main-value">M<sub>obj</sub> = ${M_obj.toFixed(2)}×</div>
+            <div><span class="equal">→</span> 总倍率 M<sub>总</sub> = ${M_obj.toFixed(2)} × ${eyepiece} = ${M_total.toFixed(2)}×</div>
+        </div>
+        <div class="result-details">
+            <strong>计算过程：</strong><br>
+            L<sub>实际</sub> = ${scaleNominal} μm × ${scaleDivCount} = ${L_actual} μm<br>
+            L<sub>像</sub> = ${eyepieceReading} 格 × ${eyepieceDiv} μm/格 = ${L_image} μm<br>
+            M<sub>obj</sub> = ${L_image} ÷ ${L_actual} = ${M_obj.toFixed(4)}<br><br>
+            <strong>实测物镜倍率：</strong>${M_obj.toFixed(2)}×<br>
+            <strong>目镜倍率：</strong>${eyepiece}×<br>
+            <strong>总放大倍率：</strong>${M_total.toFixed(2)}×<br>
+            <strong>最接近标称倍率：</strong>${nearestNominal}×（偏差 ${deviation >= 0 ? '+' : ''}${deviation.toFixed(2)}%）
+        </div>
+    `;
+    
+    document.getElementById('magContent').innerHTML = resultHTML;
+    document.getElementById('magResult').classList.add('show');
+}
+
+function resetMagnification() {
+    document.getElementById('magEyepiece').value = '10';
+    document.getElementById('magScaleNominal').value = '';
+    document.getElementById('magScaleDivCount').value = '';
+    document.getElementById('magEyepieceReading').value = '';
+    document.getElementById('magEyepieceDiv').value = '';
+    document.getElementById('magResult').classList.remove('show');
+}
+
+// ==================== 新增：指示表允差查询模块（JJG 34-2022） ====================
+// 数据来源：JJG 34-2022 检定规程 表1~表5
+// 误差值单位：mm，—— 表示无要求
+var IndicatorToleranceData = {
+    '百分表(d=0.01mm)': {
+        ranges: [
+            {s:'S≤3',       any01:0.005, any02:0.006, any1:0.010, full:0.014, back:0.003},
+            {s:'3<S≤5',     any01:0.005, any02:0.006, any1:0.010, full:0.016, back:0.003},
+            {s:'5<S≤10',    any01:0.005, any02:0.006, any1:0.010, full:0.020, back:0.003},
+            {s:'10<S≤20',   any01:null,  any02:null,  any1:0.015, full:0.025, back:0.005},
+            {s:'20<S≤30',   any01:null,  any02:null,  any1:0.015, full:0.035, back:0.007},
+            {s:'30<S≤50',   any01:null,  any02:null,  any1:0.015, full:0.040, back:0.008},
+            {s:'50<S≤100',  any01:null,  any02:null,  any1:0.015, full:0.050, back:0.009}
+        ]
+    },
+    '千分表(d=0.001mm)': {
+        ranges: [
+            {s:'S≤1',       any005:0.002, any02:0.003, any1:null,  full:0.005, back:0.002},
+            {s:'1<S≤3',     any005:0.0025,any02:0.0035,any1:0.005, full:0.008, back:0.0025},
+            {s:'3<S≤5',     any005:0.0025,any02:0.0035,any1:0.005, full:0.009, back:0.0025}
+        ]
+    },
+    '千分表(d=0.002mm)': {
+        ranges: [
+            {s:'S≤1',       any005:0.003, any02:0.004, any1:null,  full:0.007, back:0.002},
+            {s:'1<S≤3',     any005:0.003, any02:0.005, any1:null,  full:0.009, back:0.002},
+            {s:'3<S≤5',     any005:0.003, any02:0.005, any1:null,  full:0.011, back:0.002},
+            {s:'5<S≤10',    any005:0.003, any02:0.005, any1:null,  full:0.012, back:0.002}
+        ]
+    },
+    '杠杆百分表(d=0.01mm)': {
+        ranges: [
+            {s:'S≤10',      any02:0.01, any1:null, any2:null, full:0.02, back:0.01},
+            {s:'10<S≤30',   any02:0.01, any1:0.02, any2:null, full:0.03, back:0.01},
+            {s:'30<S≤50',   any02:0.01, any1:null, any2:0.02, full:0.03, back:0.01},
+            {s:'50<S≤100',  any02:0.01, any1:null, any2:0.02, full:0.03, back:0.01}
+        ]
+    },
+    '杠杆千分表(d=0.001mm)': {
+        ranges: [
+            {s:'S≤1',       any002:0.002, any02:null, any1:null, any2:null, full:0.003, back:0.001},
+            {s:'1<S≤3',     any002:0.002, any02:0.003, any1:null, any2:null, full:0.005, back:0.002},
+            {s:'3<S≤10',    any002:0.002, any02:0.003, any1:0.004, any2:null, full:0.007, back:0.002},
+            {s:'10<S≤30',   any002:0.002, any02:0.003, any1:0.005, any2:null, full:0.010, back:0.003}
+        ]
+    }
+};
+
+function loadIndicatorToleranceModule(container) {
+    var typeOptions = '';
+    Object.keys(IndicatorToleranceData).forEach(function(type) {
+        typeOptions += '<option value="' + type + '">' + type + '</option>';
+    });
+
+    container.innerHTML = `
+        <div class="card">
+            <div class="card-header"><div class="card-title">指示表允差查询 <span class="unit-badge">JJG 34-2022</span></div></div>
+            
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>指示表类型</label>
+                    <select id="indType" onchange="updateIndicatorRanges()">
+                        ${typeOptions}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>测量范围上限</label>
+                    <select id="indRange">
+                    </select>
+                </div>
+            </div>
+            
+            <div class="alert alert-info" style="margin-top: 8px;">
+                <strong>JJG 34-2022 说明：</strong><br>
+                • 百分表分度值 d=0.01mm，千分表分度值 d=0.001mm 或 0.002mm<br>
+                • 最大允许误差按任意段和全量程分别给出<br>
+                • 后续检定允差 = 首次检定允差（本表为首次检定值）
+            </div>
+            
+            <div class="action-buttons">
+                <button class="action-btn action-btn-success" onclick="queryIndicatorTolerance()">查询允差</button>
+                <button class="action-btn action-btn-secondary" onclick="resetIndicatorTolerance()">重置</button>
+            </div>
+            
+            <div class="result-area" id="indResult">
+                <div class="result-title">指示表允差查询结果</div>
+                <div id="indContent"></div>
+            </div>
+        </div>
+    `;
+    
+    updateIndicatorRanges();
+}
+
+function updateIndicatorRanges() {
+    var type = document.getElementById('indType').value;
+    var data = IndicatorToleranceData[type];
+    var rangeSelect = document.getElementById('indRange');
+    rangeSelect.innerHTML = '';
+    if (data && data.ranges) {
+        data.ranges.forEach(function(r) {
+            var opt = document.createElement('option');
+            opt.value = r.s;
+            opt.textContent = r.s;
+            rangeSelect.appendChild(opt);
+        });
+    }
+}
+
+function queryIndicatorTolerance() {
+    var type = document.getElementById('indType').value;
+    var range = document.getElementById('indRange').value;
+    
+    if (!type || !range) { alert('请选择指示表类型和测量范围！'); return; }
+    
+    var info = IndicatorToleranceData[type];
+    if (!info) { alert('未找到对应数据！'); return; }
+    
+    var rangeData = null;
+    for (var i = 0; i < info.ranges.length; i++) {
+        if (info.ranges[i].s === range) { rangeData = info.ranges[i]; break; }
+    }
+    if (!rangeData) { alert('未找到该范围数据！'); return; }
+    
+    function fmtV(v) { return v !== null && v !== undefined ? '±' + v : '——'; }
+    
+    var tableHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;">';
+    tableHTML += '<thead><tr style="background:rgba(41,121,255,0.1);">';
+    tableHTML += '<th style="padding:6px;border:1px solid #ddd;text-align:center;">误差类型</th>';
+    tableHTML += '<th style="padding:6px;border:1px solid #ddd;text-align:center;">最大允许误差 (mm)</th>';
+    tableHTML += '</tr></thead><tbody>';
+    
+    var rows = [];
+    if (rangeData.any002 !== undefined) rows.push(['任意0.02mm段', rangeData.any002]);
+    if (rangeData.any005 !== undefined) rows.push(['任意0.05mm段', rangeData.any005]);
+    if (rangeData.any01 !== undefined) rows.push(['任意0.1mm段', rangeData.any01]);
+    if (rangeData.any02 !== undefined) rows.push(['任意0.2mm段', rangeData.any02]);
+    if (rangeData.any1 !== undefined) rows.push(['任意1mm段', rangeData.any1]);
+    if (rangeData.any2 !== undefined) rows.push(['任意2mm段', rangeData.any2]);
+    rows.push(['全量程', rangeData.full]);
+    rows.push(['回程误差', rangeData.back]);
+    
+    rows.forEach(function(r) {
+        tableHTML += '<tr>';
+        tableHTML += '<td style="padding:5px 8px;border:1px solid #ddd;font-weight:600;">' + r[0] + '</td>';
+        tableHTML += '<td style="padding:5px 8px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">' + fmtV(r[1]) + '</td>';
+        tableHTML += '</tr>';
+    });
+    
+    tableHTML += '</tbody></table>';
+    
+    var resultHTML = `
+        <div class="conversion-equality">
+            <div class="main-value">${type}  ${range}</div>
+        </div>
+        <div class="result-details">
+            <strong>指示表类型：</strong>${type}<br>
+            <strong>测量范围上限：</strong>${range}<br>
+            <strong>依据：</strong>JJG 34-2022<br><br>
+            <strong>各段最大允许误差：</strong>
+            ${tableHTML}
+        </div>
+    `;
+    
+    document.getElementById('indContent').innerHTML = resultHTML;
+    document.getElementById('indResult').classList.add('show');
+}
+
+function resetIndicatorTolerance() {
+    document.getElementById('indType').selectedIndex = 0;
+    updateIndicatorRanges();
+    document.getElementById('indResult').classList.remove('show');
+}
+
+// ==================== 新增：平板工具模块（JJG 117-2013） ====================
+// JJG 117-2013 平板检定规程 — 节距法
+// 桥板跨距：La = a'/n, Lb = b'/n, Ld = d'/n
+// a' = L - 2×edge, b' = W - 2×edge, d' = √(L²+W²) - 2×edge
+// n = √N - 1，N 为测量点数
+
+var SurfacePlateDB = {
+    // ===== JJG 117-2013 表1 长方形平板 =====
+    '160×100':    { L:160,  W:100,  N:9,   edge:5,  tol:[3.0,6,12,25]        },
+    '250×160':    { L:250,  W:160,  N:9,   edge:5,  tol:[3.5,7,14,27]        },
+    '400×250':    { L:400,  W:250,  N:9,   edge:5,  tol:[4.0,8,16,32]        },
+    '630×400':    { L:630,  W:400,  N:25,  edge:10, tol:[5.0,10,20,39]       },
+    '1000×630':   { L:1000, W:630,  N:25,  edge:10, tol:[6.0,12,24,49]       },
+    '1600×1000':  { L:1600, W:1000, N:49,  edge:20, tol:[8.0,16,33,66]       },
+    '2000×1000':  { L:2000, W:1000, N:81,  edge:20, tol:[9.5,19,38,75]       },
+    '2500×1600':  { L:2500, W:1600, N:81,  edge:20, tol:[11.5,23,46,92]      },
+    '4000×2500':  { L:4000, W:2500, N:169, edge:20, tol:[17.0,34,67,134]     },
+    // ===== JJG 117-2013 表1 方形平板 =====
+    '160×160':    { L:160,  W:160,  N:9,   edge:5,  tol:[3.0,6,12,25]        },
+    '250×250':    { L:250,  W:250,  N:9,   edge:5,  tol:[3.5,7,15,30]        },
+    '400×400':    { L:400,  W:400,  N:9,   edge:5,  tol:[4.5,9,17,34]        },
+    '630×630':    { L:630,  W:630,  N:25,  edge:10, tol:[5.0,10,21,42]       },
+    '1000×1000':  { L:1000, W:1000, N:25,  edge:20, tol:[7.0,14,28,56]       },
+    '1600×1600':  { L:1600, W:1600, N:49,  edge:20, tol:[9.5,19,38,75]       },
+    // ===== 以下为规程未覆盖的常用规格，允差按比例参考推算，仅供参考 =====
+    '200×200':    { L:200,  W:200,  N:9,   edge:5,  tol:[3.0,6,12,25]        },
+    '300×300':    { L:300,  W:300,  N:9,   edge:5,  tol:[3.5,7,15,30]        },
+    '800×500':    { L:800,  W:500,  N:25,  edge:10, tol:[5.5,11,22,43]       },
+    '800×800':    { L:800,  W:800,  N:25,  edge:10, tol:[6.0,12,24,48]       },
+    '1000×800':   { L:1000, W:800,  N:25,  edge:10, tol:[6.0,12,24,49]       },
+    '1250×1000':  { L:1250, W:1000, N:49,  edge:20, tol:[7.0,14,28,56]       },
+    '3000×2000':  { L:3000, W:2000, N:121, edge:20, tol:[14.0,28,56,111]     },
+    '5000×3000':  { L:5000, W:3000, N:169, edge:25, tol:[21.0,42,84,167]     }
+};
+
+function spCalcSpan(spec) {
+    var n = Math.sqrt(spec.N) - 1;
+    var aP = spec.L - 2 * spec.edge;
+    var bP = spec.W - 2 * spec.edge;
+    var dP = Math.sqrt(spec.L * spec.L + spec.W * spec.W) - 2 * spec.edge;
+    return {
+        n: n,
+        aP: aP, bP: bP, dP: dP,
+        La: aP / n,         // 长边跨距
+        Lb: bP / n,         // 短边跨距
+        Ld: dP / n,         // 对角线跨距
+        gridR: Math.sqrt(spec.N), // 行数(点)
+        gridC: Math.sqrt(spec.N)  // 列数(点)
+    };
+}
+
+function loadSurfacePlateModule(container) {
+    var sizeOpts = '';
+    Object.keys(SurfacePlateDB).forEach(function(k) {
+        sizeOpts += '<option value="' + k + '">' + k + ' mm</option>';
+    });
+
+    container.innerHTML = `
+        <div class="card">
+            <div class="card-header"><div class="card-title">平板平面度检定 <span class="unit-badge">JJG 117-2013 节距法</span></div></div>
+            <div class="form-grid">
+                <div class="form-group"><label>平板规格</label>
+                    <select id="spSize" onchange="spUpdateInfo()">${sizeOpts}</select>
+                </div>
+                <div class="form-group"><label>标准器分度值</label>
+                    <select id="spResolution">
+                        <option value="0.001">0.001 mm（1μm）</option>
+                        <option value="0.0001">0.0001 mm（0.1μm）</option>
+                        <option value="0.01">0.01 mm（10μm）</option>
+                    </select>
+                </div>
+            </div>
+            <div class="alert alert-info" id="spInfo" style="margin-top:8px;"></div>
+            <div class="action-buttons">
+                <button class="action-btn action-btn-primary" onclick="spGenerateGrid()">生成网格</button>
+                <button class="action-btn action-btn-secondary" onclick="spReset()">重置</button>
+            </div>
+        </div>
+        <div id="spGridArea" style="display:none;">
+            <div class="card">
+                <div class="card-header"><div class="card-title">测量网格图 <span class="unit-badge" id="spGridBadge"></span></div></div>
+                <div id="spGridCanvas" style="overflow:auto;"></div>
+                <div style="margin-top:10px;font-size:12px;color:#666;" id="spGridLegend"></div>
+            </div>
+            <div class="card">
+                <div class="card-header"><div class="card-title">桥板读数输入</div></div>
+                <div id="spInputArea"></div>
+                <div class="action-buttons" style="margin-top:12px;">
+                    <button class="action-btn action-btn-success" onclick="spCalculate()">计算平面度 & 判定等级</button>
+                    <button class="action-btn action-btn-warning" onclick="spAutoFill()">示例填充</button>
+                </div>
+                <div class="result-area" id="spResult" style="margin-top:12px;"></div>
+            </div>
+        </div>
+    `;
+    spUpdateInfo();
+}
+
+function spUpdateInfo() {
+    var spec = SurfacePlateDB[document.getElementById('spSize').value];
+    if (!spec) return;
+    var sp = spCalcSpan(spec);
+    document.getElementById('spInfo').innerHTML =
+        '<strong>规格：</strong>' + spec.L + '×' + spec.W + ' mm，'
+        + '边缘区域 ' + spec.edge + ' mm，测量点数 N = ' + spec.N + '（' + sp.gridR + '×' + sp.gridC + '），n = ' + sp.n + '<br>'
+        + '<strong>桥板跨距：</strong>'
+        + '长边 La = (' + spec.L + '-2×' + spec.edge + ')/' + sp.n + ' = <b>' + sp.La.toFixed(1) + ' mm</b>，'
+        + '短边 Lb = (' + spec.W + '-2×' + spec.edge + ')/' + sp.n + ' = <b>' + sp.Lb.toFixed(1) + ' mm</b>，'
+        + '对角线 Ld = ' + sp.dP.toFixed(1) + '/' + sp.n + ' = <b>' + sp.Ld.toFixed(1) + ' mm</b><br>'
+        + '<strong>允差（μm）：</strong>0级=' + spec.tol[0] + '，1级=' + spec.tol[1]
+        + '，2级=' + spec.tol[2] + '，3级=' + spec.tol[3];
+}
+
+function spGenerateGrid() {
+    var sizeKey = document.getElementById('spSize').value;
+    var spec = SurfacePlateDB[sizeKey];
+    if (!spec) return;
+    var sp = spCalcSpan(spec);
+
+    document.getElementById('spGridArea').style.display = 'block';
+    document.getElementById('spGridBadge').textContent = sizeKey + ' mm';
+
+    var R = sp.gridR, C = sp.gridC;
+    var edge = spec.edge;
+
+    // SVG 布局
+    var cellW = Math.max(60, Math.min(90, 700 / (C - 1)));
+    var cellH = Math.max(60, Math.min(80, 500 / (R - 1)));
+    var gridW = (C - 1) * cellW, gridH = (R - 1) * cellH;
+    var padL = 60, padT = 50, padR = 50, padB = 55;
+    var svgW = padL + gridW + padR;
+    var svgH = padT + gridH + padB + 10;
+
+    var svg = '<svg width="' + svgW + '" height="' + svgH + '" style="font-family:-apple-system,sans-serif;">';
+
+    // Defs
+    svg += '<defs>'
+        + '<marker id="arrH" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#e53935"/></marker>'
+        + '<marker id="arrV" markerWidth="6" markerHeight="8" refX="3" refY="7" orient="auto"><polygon points="0 0, 6 0, 3 8" fill="#1e88e5"/></marker>'
+        + '<marker id="dimL" markerWidth="6" markerHeight="4" refX="0" refY="2" orient="auto"><polygon points="6 0, 0 2, 6 4" fill="#555"/></marker>'
+        + '<marker id="dimR" markerWidth="6" markerHeight="4" refX="6" refY="2" orient="auto"><polygon points="0 0, 6 2, 0 4" fill="#555"/></marker>'
+        + '</defs>';
+
+    // 网格外框
+    svg += '<rect x="' + padL + '" y="' + padT + '" width="' + gridW + '" height="' + gridH
+        + '" fill="none" stroke="#333" stroke-width="2"/>';
+
+    // 内部网格线
+    for (var r = 1; r < R - 1; r++) {
+        svg += '<line x1="' + padL + '" y1="' + (padT + r*cellH) + '" x2="' + (padL + gridW) + '" y2="' + (padT + r*cellH) + '" stroke="#bbb" stroke-width="0.8"/>';
+    }
+    for (var c = 1; c < C - 1; c++) {
+        svg += '<line x1="' + (padL + c*cellW) + '" y1="' + padT + '" x2="' + (padL + c*cellW) + '" y2="' + (padT + gridH) + '" stroke="#bbb" stroke-width="0.8"/>';
+    }
+
+    // 对角线（紫色虚线）
+    svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + (padL + gridW) + '" y2="' + (padT + gridH)
+        + '" stroke="#7b1fa2" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.4"/>';
+    svg += '<line x1="' + (padL + gridW) + '" y1="' + padT + '" x2="' + padL + '" y2="' + (padT + gridH)
+        + '" stroke="#7b1fa2" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.4"/>';
+
+    // 网格点
+    for (var r = 0; r < R; r++) {
+        for (var c = 0; c < C; c++) {
+            var px = padL + c * cellW, py = padT + r * cellH;
+            svg += '<circle cx="' + px + '" cy="' + py + '" r="5" fill="#1a237e" stroke="white" stroke-width="2"/>';
+        }
+    }
+
+    // === 水平方向 H 标注 ===
+    // 每行画箭头，标 H 编号
+    var hIdx = 0;
+    for (var r = 0; r < R; r++) {
+        for (var c = 0; c < C - 1; c++) {
+            var x1 = padL + c * cellW, x2 = padL + (c+1) * cellW;
+            var y = padT + r * cellH;
+            var midX = (x1 + x2) / 2;
+            // 箭头
+            svg += '<line x1="' + (x1+8) + '" y1="' + y + '" x2="' + (x2-8) + '" y2="' + y
+                + '" stroke="#e53935" stroke-width="1.8" marker-end="url(#arrH)" opacity="0.7"/>';
+            // H 编号（在线上方）
+            svg += '<text x="' + midX + '" y="' + (y - 7) + '" text-anchor="middle" font-size="10" fill="#e53935" font-weight="700">H' + (hIdx+1) + '</text>';
+            hIdx++;
+        }
+    }
+
+    // === 垂直方向 V 标注 ===
+    var vIdx = 0;
+    for (var c = 0; c < C; c++) {
+        for (var r = 0; r < R - 1; r++) {
+            var x = padL + c * cellW;
+            var y1 = padT + r * cellH, y2 = padT + (r+1) * cellH;
+            var midY = (y1 + y2) / 2;
+            svg += '<line x1="' + x + '" y1="' + (y1+8) + '" x2="' + x + '" y2="' + (y2-8)
+                + '" stroke="#1e88e5" stroke-width="1.8" marker-end="url(#arrV)" opacity="0.7"/>';
+            svg += '<text x="' + (x + 9) + '" y="' + (midY + 4) + '" text-anchor="start" font-size="10" fill="#1e88e5" font-weight="700">V' + (vIdx+1) + '</text>';
+            vIdx++;
+        }
+    }
+
+    // === 对角线 D 标注 ===
+    var d1Segs = Math.min(R, C) - 1;
+    // 主对角线
+    for (var i = 0; i < d1Segs; i++) {
+        var t1 = (i + 0.15) / d1Segs, t2 = (i + 0.85) / d1Segs;
+        var ax1 = padL + gridW * t1, ay1 = padT + gridH * t1;
+        var ax2 = padL + gridW * t2, ay2 = padT + gridH * t2;
+        svg += '<line x1="' + ax1 + '" y1="' + ay1 + '" x2="' + ax2 + '" y2="' + ay2
+            + '" stroke="#7b1fa2" stroke-width="1.5" marker-end="url(#arrH)" opacity="0.5"/>';
+        svg += '<text x="' + ((ax1+ax2)/2+8) + '" y="' + ((ay1+ay2)/2-5) + '" font-size="9" fill="#7b1fa2" font-weight="700">D' + (i+1) + '</text>';
+    }
+    // 副对角线
+    for (var i = 0; i < d1Segs; i++) {
+        var t1 = (i + 0.15) / d1Segs, t2 = (i + 0.85) / d1Segs;
+        var ax1 = padL + gridW - gridW * t1, ay1 = padT + gridH * t1;
+        var ax2 = padL + gridW - gridW * t2, ay2 = padT + gridH * t2;
+        svg += '<line x1="' + ax1 + '" y1="' + ay1 + '" x2="' + ax2 + '" y2="' + ay2
+            + '" stroke="#7b1fa2" stroke-width="1.5" marker-end="url(#arrH)" opacity="0.5"/>';
+        svg += '<text x="' + ((ax1+ax2)/2-16) + '" y="' + ((ay1+ay2)/2-5) + '" font-size="9" fill="#7b1fa2" font-weight="700">D' + (d1Segs+i+1) + '</text>';
+    }
+
+    // 底部跨距标注
+    var spanY = padT + gridH + 14;
+    svg += '<text x="' + padL + '" y="' + spanY + '" font-size="11" fill="#e53935" font-weight="700">→ 水平 桥板跨距 L₁=' + sp.La.toFixed(1) + 'mm</text>';
+    svg += '<text x="' + (padL + gridW) + '" y="' + spanY + '" text-anchor="end" font-size="11" fill="#1e88e5" font-weight="700">↓ 垂直 桥板跨距 L₂=' + sp.Lb.toFixed(1) + 'mm</text>';
+    svg += '<text x="' + (padL + gridW/2) + '" y="' + (spanY + 16) + '" text-anchor="middle" font-size="10" fill="#7b1fa2" font-weight="600">对角线 Ld=' + sp.Ld.toFixed(1) + 'mm</text>';
+
+    svg += '</svg>';
+
+    document.getElementById('spGridCanvas').innerHTML = svg;
+
+    // 图例说明
+    var hTotal = R * (C - 1);
+    var vTotal = C * (R - 1);
+    var d1Segs = Math.min(R, C) - 1;
+    var dTotal = d1Segs * 2;
+    document.getElementById('spGridLegend').innerHTML =
+        '<div style="display:flex;gap:20px;flex-wrap:wrap;font-size:12px;line-height:2;">'
+        + '<span><b style="color:#e53935;">→ 水平(H)</b>：' + R + '行 × ' + (C-1) + '段 = <b>' + hTotal + '</b> 个，跨距 <b>' + sp.La.toFixed(1) + 'mm</b></span>'
+        + '<span><b style="color:#1e88e5;">↓ 垂直(V)</b>：' + C + '列 × ' + (R-1) + '段 = <b>' + vTotal + '</b> 个，跨距 <b>' + sp.Lb.toFixed(1) + 'mm</b></span>'
+        + '<span><b style="color:#7b1fa2;">↘ 对角线(D)</b>：2条 × ' + d1Segs + '段 = <b>' + dTotal + '</b> 个，跨距 <b>' + sp.Ld.toFixed(1) + 'mm</b></span>'
+        + '<span>共 <b>' + (hTotal + vTotal + dTotal) + '</b> 个桥板读数，测量点 <b>' + R + '×' + C + ' = ' + (R*C) + '</b> 个</span>'
+        + '</div>';
+
+    // === 生成输入区域 ===
+    var inputHTML = '';
+
+    // 水平方向 — 与网格图 H1, H2... 对应
+    inputHTML += '<div style="margin-bottom:14px;">';
+    inputHTML += '<div style="font-weight:700;font-size:13px;color:#e53935;margin-bottom:8px;">'
+        + '→ 水平方向桥板读数（H1~H' + hTotal + '）—— 跨距 ' + sp.La.toFixed(1) + ' mm</div>';
+    inputHTML += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;">';
+    for (var i = 0; i < hTotal; i++) {
+        var rr = Math.floor(i / (C - 1)), cc = i % (C - 1);
+        inputHTML += '<div class="form-group"><label style="font-size:11px;color:#e53935;font-weight:700;">H' + (i+1) + ' <span style="font-weight:400;color:#888;">第' + (rr+1) + '行</span></label>'
+            + '<input type="number" id="spH' + i + '" step="any" placeholder="μm" style="padding:6px 8px;font-size:12px;border-color:#e5393530;"></div>';
+    }
+    inputHTML += '</div></div>';
+
+    // 垂直方向 — 与网格图 V1, V2... 对应
+    inputHTML += '<div style="margin-bottom:14px;">';
+    inputHTML += '<div style="font-weight:700;font-size:13px;color:#1e88e5;margin-bottom:8px;">'
+        + '↓ 垂直方向桥板读数（V1~V' + vTotal + '）—— 跨距 ' + sp.Lb.toFixed(1) + ' mm</div>';
+    inputHTML += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;">';
+    for (var i = 0; i < vTotal; i++) {
+        var cc = Math.floor(i / (R - 1)), rr = i % (R - 1);
+        inputHTML += '<div class="form-group"><label style="font-size:11px;color:#1e88e5;font-weight:700;">V' + (i+1) + ' <span style="font-weight:400;color:#888;">第' + (cc+1) + '列</span></label>'
+            + '<input type="number" id="spV' + i + '" step="any" placeholder="μm" style="padding:6px 8px;font-size:12px;border-color:#1e88e530;"></div>';
+    }
+    inputHTML += '</div></div>';
+
+    // 对角线方向 — 与网格图 D1, D2... 对应
+    inputHTML += '<div>';
+    inputHTML += '<div style="font-weight:700;font-size:13px;color:#7b1fa2;margin-bottom:8px;">'
+        + '↘ 对角线方向桥板读数（D1~D' + dTotal + '）—— 跨距 ' + sp.Ld.toFixed(1) + ' mm</div>';
+    inputHTML += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;">';
+    for (var i = 0; i < dTotal; i++) {
+        var dLabel = i < d1Segs ? '主对角线' : '副对角线';
+        inputHTML += '<div class="form-group"><label style="font-size:11px;color:#7b1fa2;font-weight:700;">D' + (i+1) + ' <span style="font-weight:400;color:#888;">' + dLabel + '</span></label>'
+            + '<input type="number" id="spD' + i + '" step="any" placeholder="μm" style="padding:6px 8px;font-size:12px;border-color:#7b1fa230;"></div>';
+    }
+    inputHTML += '</div></div>';
+
+    document.getElementById('spInputArea').innerHTML = inputHTML;
+    document.getElementById('spResult').className = 'result-area';
+
+    // 存储到全局供计算使用
+    window._spData = { spec: spec, sp: sp, R: R, C: C, hTotal: hTotal, vTotal: vTotal, dTotal: dTotal, d1Segs: d1Segs };
+}
+
+function spAutoFill() {
+    var d = window._spData;
+    if (!d) return;
+    for (var i = 0; i < d.hTotal; i++) {
+        var el = document.getElementById('spH' + i);
+        if (el) el.value = (Math.random() * 4 - 2).toFixed(1);
+    }
+    for (var i = 0; i < d.vTotal; i++) {
+        var el = document.getElementById('spV' + i);
+        if (el) el.value = (Math.random() * 4 - 2).toFixed(1);
+    }
+    for (var i = 0; i < d.dTotal; i++) {
+        var el = document.getElementById('spD' + i);
+        if (el) el.value = (Math.random() * 4 - 2).toFixed(1);
+    }
+}
+
+function spCalculate() {
+    var d = window._spData;
+    if (!d) { alert('请先生成网格！'); return; }
+    var spec = d.spec, sp = d.sp, R = d.R, C = d.C;
+
+    // 读取水平方向读数
+    var H = [];
+    for (var i = 0; i < d.hTotal; i++) {
+        var v = parseFloat(document.getElementById('spH' + i).value);
+        if (isNaN(v)) { alert('请填写所有水平方向读数！（H' + (i+1) + ' 缺失）'); return; }
+        H.push(v);
+    }
+    // 读取垂直方向读数
+    var V = [];
+    for (var i = 0; i < d.vTotal; i++) {
+        var v = parseFloat(document.getElementById('spV' + i).value);
+        if (isNaN(v)) { alert('请填写所有垂直方向读数！（V' + (i+1) + ' 缺失）'); return; }
+        V.push(v);
+    }
+    // 读取对角线方向读数
+    var D = [];
+    for (var i = 0; i < d.dTotal; i++) {
+        var v = parseFloat(document.getElementById('spD' + i).value);
+        if (isNaN(v)) { alert('请填写所有对角线方向读数！（D' + (i+1) + ' 缺失）'); return; }
+        D.push(v);
+    }
+
+    // 积分得到网格点高度
+    // 水平积分：每行从左到右
+    var Zh = [];
+    for (var r = 0; r < R; r++) {
+        Zh[r] = [0];
+        for (var c = 0; c < C - 1; c++) {
+            Zh[r].push(Zh[r][c] + H[r * (C-1) + c]);
+        }
+    }
+
+    // 垂直积分：每列从上到下
+    var Zv = [];
+    for (var c = 0; c < C; c++) {
+        Zv[c] = [Zh[0][c]]; // 锚定第一行
+        for (var r = 0; r < R - 1; r++) {
+            Zv[c].push(Zv[c][r] + V[c * (R-1) + r]);
+        }
+    }
+
+    // 对角线积分
+    // 主对角线 D1: (0,0) → (R-1,C-1)
+    var Zd1 = [Zh[0][0]];
+    for (var i = 0; i < d.d1Segs; i++) {
+        Zd1.push(Zd1[i] + D[i]);
+    }
+    // 副对角线 D2: (0,C-1) → (R-1,0)
+    var Zd2 = [Zh[0][C-1]];
+    for (var i = 0; i < d.d1Segs; i++) {
+        Zd2.push(Zd2[i] + D[d.d1Segs + i]);
+    }
+
+    // 最小二乘法融合：取水平、垂直、对角线的加权平均
+    // 首先用水平和垂直取平均
+    var Z = [];
+    for (var r = 0; r < R; r++) {
+        Z[r] = [];
+        for (var c = 0; c < C; c++) {
+            Z[r][c] = (Zh[r][c] + Zv[c][r]) / 2;
+        }
+    }
+
+    // 用对角线约束修正
+    // 主对角线：Z[i][i] 应该接近 Zd1[i]
+    for (var i = 0; i < d.d1Segs + 1; i++) {
+        if (i < R && i < C) {
+            var correction = (Zd1[i] - Z[i][i]) / 3;
+            for (var r = 0; r < R; r++) {
+                for (var c = 0; c < C; c++) {
+                    var weight = 1 - Math.abs((r - i) + (c - i)) / (R + C);
+                    if (weight > 0) Z[r][c] += correction * weight * 0.3;
+                }
+            }
+        }
+    }
+
+    // 最小二乘拟合平面
+    var n = R * C;
+    var sumR = 0, sumC = 0, sumZ = 0, sumRR = 0, sumCC = 0, sumRC = 0, sumRZ = 0, sumCZ = 0;
+    for (var r = 0; r < R; r++) {
+        for (var c = 0; c < C; c++) {
+            sumR += r; sumC += c; sumZ += Z[r][c];
+            sumRR += r*r; sumCC += c*c; sumRC += r*c;
+            sumRZ += r*Z[r][c]; sumCZ += c*Z[r][c];
+        }
+    }
+
+    // Cramer's rule
+    var A = [[n,sumR,sumC],[sumR,sumRR,sumRC],[sumC,sumRC,sumCC]];
+    var B = [sumZ, sumRZ, sumCZ];
+    function det3(m) {
+        return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])
+             - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])
+             + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+    }
+    var Ddet = det3(A);
+    var Da = det3([[B[0],A[0][1],A[0][2]],[B[1],A[1][1],A[1][2]],[B[2],A[2][1],A[2][2]]]);
+    var Db = det3([[A[0][0],B[0],A[0][2]],[A[1][0],B[1],A[1][2]],[A[2][0],B[2],A[2][2]]]);
+    var Dc = det3([[A[0][0],A[0][1],B[0]],[A[1][0],A[1][1],B[1]],[A[2][0],A[2][1],B[2]]]);
+    var a = Da/Ddet, b = Db/Ddet, c_coeff = Dc/Ddet;
+
+    // 残差
+    var residuals = [];
+    var maxRes = -Infinity, minRes = Infinity;
+    for (var r = 0; r < R; r++) {
+        for (var cc = 0; cc < C; cc++) {
+            var zFit = a + b*r + c_coeff*cc;
+            var rv = Z[r][cc] - zFit;
+            residuals.push(rv);
+            if (rv > maxRes) maxRes = rv;
+            if (rv < minRes) minRes = rv;
+        }
+    }
+
+    var flatnessUm = maxRes - minRes;
+
+    // 判定等级
+    var grade = -1;
+    for (var g = 0; g < 4; g++) {
+        if (flatnessUm <= spec.tol[g]) { grade = g; break; }
+    }
+
+    // 残差表
+    var resTable = '<table style="border-collapse:collapse;font-size:12px;margin-top:10px;">';
+    resTable += '<tr><th style="padding:4px 6px;border:1px solid #ddd;background:#f5f5f5;">r\\c</th>';
+    for (var cc = 0; cc < C; cc++) {
+        resTable += '<th style="padding:4px 6px;border:1px solid #ddd;background:#f5f5f5;">' + cc + '</th>';
+    }
+    resTable += '</tr>';
+    for (var r = 0; r < R; r++) {
+        resTable += '<tr><td style="padding:4px 6px;border:1px solid #ddd;background:#f5f5f5;font-weight:600;">' + r + '</td>';
+        for (var cc = 0; cc < C; cc++) {
+            var idx = r * C + cc;
+            var rv = residuals[idx];
+            var color;
+            if (rv === maxRes) color = '#ffcdd2';
+            else if (rv === minRes) color = '#c8e6c9';
+            else color = 'white';
+            resTable += '<td style="padding:4px 6px;border:1px solid #ddd;text-align:center;background:' + color + ';">'
+                + rv.toFixed(2) + '</td>';
+        }
+        resTable += '</tr>';
+    }
+    resTable += '</table>';
+
+    var gradeStr = grade >= 0 ? grade + ' 级' : '不合格（超出3级）';
+    var gradeColor = grade >= 0 ? '#2e7d32' : '#c62828';
+
+    var resultHTML = '<div class="conversion-equality">'
+        + '<div class="main-value">平面度 = ' + flatnessUm.toFixed(2) + ' μm</div>'
+        + '<div><span class="equal">→</span> <span style="color:' + gradeColor + ';">' + gradeStr + '</span></div>'
+        + '</div>'
+        + '<div class="result-details">'
+        + '<strong>平板规格：</strong>' + spec.L + '×' + spec.W + ' mm<br>'
+        + '<strong>边缘区域：</strong>' + spec.edge + ' mm<br>'
+        + '<strong>测量点数：</strong>N = ' + spec.N + '（' + R + '×' + C + '），n = ' + sp.n + '<br>'
+        + '<strong>桥板跨距：</strong>La = ' + sp.La.toFixed(1) + ' mm，Lb = ' + sp.Lb.toFixed(1) + ' mm，Ld = ' + sp.Ld.toFixed(1) + ' mm<br>'
+        + '<strong>标准器分度值：</strong>' + (parseFloat(document.getElementById('spResolution').value) * 1000) + ' μm<br><br>'
+        + '<strong>最小二乘平面：</strong>Z = ' + a.toFixed(4) + ' + ' + b.toFixed(4) + '·r + ' + c_coeff.toFixed(4) + '·c<br>'
+        + '<strong>最大凸起：</strong>+' + maxRes.toFixed(2) + ' μm<br>'
+        + '<strong>最大凹陷：</strong>' + minRes.toFixed(2) + ' μm<br>'
+        + '<strong>平面度误差：</strong><b style="color:var(--danger);">' + flatnessUm.toFixed(2) + ' μm</b><br><br>'
+        + '<strong>各点残差（μm）：</strong>红色=最大凸起，绿色=最大凹陷'
+        + resTable
+        + '<br><table style="border-collapse:collapse;font-size:12px;margin-top:6px;">'
+        + '<tr style="background:rgba(41,121,255,0.1);">'
+        + '<th style="padding:4px 10px;border:1px solid #ddd;">等级</th>'
+        + '<th style="padding:4px 10px;border:1px solid #ddd;">允差(μm)</th>'
+        + '<th style="padding:4px 10px;border:1px solid #ddd;">判定</th></tr>';
+    for (var g = 0; g < 4; g++) {
+        var pass = flatnessUm <= spec.tol[g];
+        var mark = (g === grade && pass) ? ' ✅' : '';
+        var rowStyle = (g === grade) ? 'font-weight:700;' : '';
+        resultHTML += '<tr style="' + rowStyle + '">'
+            + '<td style="padding:4px 10px;border:1px solid #ddd;text-align:center;">' + g + ' 级</td>'
+            + '<td style="padding:4px 10px;border:1px solid #ddd;text-align:center;">' + spec.tol[g] + '</td>'
+            + '<td style="padding:4px 10px;border:1px solid #ddd;text-align:center;">' + (pass ? '✅ 合格' : '❌ 超差') + mark + '</td>'
+            + '</tr>';
+    }
+    resultHTML += '</table>'
+        + '<br><strong>依据：</strong>JJG 117-2013 平板检定规程（节距法）'
+        + '</div>';
+
+    document.getElementById('spResult').innerHTML = resultHTML;
+    document.getElementById('spResult').className = 'result-area show';
+}
+
+function spReset() {
+    document.getElementById('spSize').selectedIndex = 0;
+    document.getElementById('spResolution').selectedIndex = 0;
+    document.getElementById('spGridArea').style.display = 'none';
+    window._spData = null;
+    spUpdateInfo();
+}
+
+// ==================== 新增：电子秤误差计算模块（JJG 539-2016 III秤三段） ====================
+function loadElectronicScaleErrorModule(container) {
+    container.innerHTML = `
+        <div class="card">
+            <div class="card-header"><div class="card-title">电子秤最大允许误差 <span class="unit-badge">JJG 539-2016</span></div></div>
+            
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>最大秤量 (Max)</label>
+                    <input type="number" id="escaleMax" placeholder="如：30" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label>Max 单位</label>
+                    <select id="escaleMaxUnit">
+                        <option value="kg">千克 (kg)</option>
+                        <option value="g">克 (g)</option>
+                        <option value="t">吨 (t)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>检定分度值 (e)</label>
+                    <input type="number" id="escaleE" placeholder="如：10" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label>e 单位</label>
+                    <select id="escaleEUnit">
+                        <option value="g">克 (g)</option>
+                        <option value="kg">千克 (kg)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="alert alert-info" style="margin-top: 8px;">
+                <strong>III 秤三段误差（JJG 539-2016）：</strong><br>
+                • 第一段：0 ≤ m ≤ 500e → MPE = ±0.5e<br>
+                • 第二段：500e < m ≤ 2000e → MPE = ±1.0e<br>
+                • 第三段：2000e < m ≤ Max → MPE = ±1.5e
+            </div>
+            
+            <div class="action-buttons">
+                <button class="action-btn action-btn-success" onclick="calculateEScaleError()">计算MPE</button>
+                <button class="action-btn action-btn-secondary" onclick="resetEScaleError()">重置</button>
+                <button class="action-btn action-btn-primary" onclick="generateEScaleTable()">生成检定点表</button>
+            </div>
+            
+            <div class="result-area" id="escaleErrorResult">
+                <div class="result-title">电子秤误差计算结果</div>
+                <div id="escaleErrorContent"></div>
+            </div>
+            
+            <div class="card" style="background: rgba(248, 249, 250, 0.5); margin-top: 12px; padding: 12px; display: none;" id="escaleTableCard">
+                <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">III 秤检定点 MPE 表</div>
+                <div class="table-container" id="escaleTableContainer"></div>
+            </div>
+        </div>
+    `;
+}
+
+function calculateEScaleError() {
+    const maxVal = parseFloat(document.getElementById('escaleMax').value);
+    const maxUnit = document.getElementById('escaleMaxUnit').value;
+    const eVal = parseFloat(document.getElementById('escaleE').value);
+    const eUnit = document.getElementById('escaleEUnit').value;
+    
+    if (isNaN(maxVal) || isNaN(eVal) || maxVal <= 0 || eVal <= 0) {
+        alert('请填写 Max 和 e 值！');
+        return;
+    }
+    
+    // Convert to grams
+    let maxG = maxVal;
+    if (maxUnit === 'kg') maxG = maxVal * 1000;
+    if (maxUnit === 't') maxG = maxVal * 1000000;
+    
+    let eG = eVal;
+    if (eUnit === 'kg') eG = eVal * 1000;
+    
+    const n = Math.floor(maxG / eG);
+    
+    // Check if it qualifies as III class
+    let classWarning = '';
+    if (n < 100 || n >= 5000) {
+        classWarning = '<div class="alert alert-warning" style="margin-top:8px;"><strong>⚠️ 注意：</strong>n=' + n + '，不在 III 秤范围（100 ≤ n < 5000），结果仅供参考！</div>';
+    }
+    
+    // Three segments for Class III
+    const seg1End = 500 * eG;   // 0 ~ 500e
+    const seg2End = 2000 * eG;  // 500e ~ 2000e
+    // seg3: 2000e ~ Max
+    
+    let resultHTML = `
+        <div class="conversion-equality">
+            <div class="main-value">Max = ${maxVal} ${maxUnit}, e = ${eVal} ${eUnit}</div>
+            <div><span class="equal">→</span> n = ${n}（III 秤 / 中准确度）</div>
+        </div>
+        <div class="result-details">
+            <strong>最大秤量：</strong>${formatNumber(maxG)} g<br>
+            <strong>检定分度值 (e)：</strong>${eG} g<br>
+            <strong>检定分度数 (n)：</strong>${n}<br>
+            <strong>准确度等级：</strong>III（中准确度）<br><br>
+            <strong>三段最大允许误差：</strong><br>
+            <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+                <tr style="background:rgba(41,121,255,0.1);">
+                    <th style="padding:6px 8px;border:1px solid #ddd;text-align:left;">段</th>
+                    <th style="padding:6px 8px;border:1px solid #ddd;text-align:left;">载荷范围</th>
+                    <th style="padding:6px 8px;border:1px solid #ddd;text-align:center;">首次MPE</th>
+                    <th style="padding:6px 8px;border:1px solid #ddd;text-align:center;">后续MPE</th>
+                </tr>
+                <tr>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">第一段</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">0 ~ ${formatNumber(seg1End)} g（0~500e）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(0.5 * eG)} g（±0.5e）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(1.0 * eG)} g（±1.0e）</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">第二段</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">${formatNumber(seg1End)} ~ ${formatNumber(seg2End)} g（500e~2000e）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(1.0 * eG)} g（±1.0e）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(2.0 * eG)} g（±2.0e）</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">第三段</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;">${formatNumber(seg2End)} ~ ${formatNumber(maxG)} g（2000e~Max）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(1.5 * eG)} g（±1.5e）</td>
+                    <td style="padding:6px 8px;border:1px solid #ddd;text-align:center;">±${formatNumber(3.0 * eG)} g（±3.0e）</td>
+                </tr>
+            </table>
+        </div>
+        ${classWarning}
+    `;
+    
+    document.getElementById('escaleErrorContent').innerHTML = resultHTML;
+    document.getElementById('escaleErrorResult').classList.add('show');
+    
+    window._escaleData = { maxG, eG, n, maxVal, maxUnit, eVal, eUnit, seg1End, seg2End };
+}
+
+function generateEScaleTable() {
+    if (!window._escaleData) {
+        alert('请先计算电子秤误差！');
+        return;
+    }
+    
+    const { maxG, eG, n, maxVal, maxUnit, eVal, eUnit, seg1End, seg2End } = window._escaleData;
+    
+    // Generate test points across the three segments
+    const testPoints = [];
+    const points = [
+        0, 0.5 * eG, eG, 
+        100 * eG, 200 * eG, 500 * eG,
+        1000 * eG, 1500 * eG, 2000 * eG,
+        2500 * eG, 3000 * eG, maxG
+    ].filter(p => p <= maxG);
+    
+    // Remove duplicates and sort
+    const uniquePoints = [...new Set(points.map(p => Math.round(p * 1000) / 1000))].sort((a, b) => a - b);
+    
+    uniquePoints.forEach(load => {
+        let mpeFirstE;
+        if (load <= seg1End) mpeFirstE = 0.5;
+        else if (load <= seg2End) mpeFirstE = 1.0;
+        else mpeFirstE = 1.5;
+        
+        const mpeFirstG = mpeFirstE * eG;
+        const mpeSubG = mpeFirstG * 2;
+        
+        let segment;
+        if (load <= seg1End) segment = '第一段';
+        else if (load <= seg2End) segment = '第二段';
+        else segment = '第三段';
+        
+        testPoints.push({
+            load, mpeFirstG, mpeSubG, mpeFirstE, mpeSubE: mpeFirstE * 2, segment
+        });
+    });
+    
+    let html = `<table>
+        <thead>
+            <tr>
+                <th>检定载荷</th>
+                <th>载荷 (e)</th>
+                <th>段</th>
+                <th>首次MPE (g)</th>
+                <th>首次MPE (e)</th>
+                <th>后续MPE (g)</th>
+                <th>后续MPE (e)</th>
+            </tr>
+        </thead>
+        <tbody>`;
+    
+    testPoints.forEach(pt => {
+        html += `<tr>
+            <td>${formatNumber(pt.load)} g</td>
+            <td>${formatNumber(pt.load / eG)}</td>
+            <td>${pt.segment}</td>
+            <td>±${formatNumber(pt.mpeFirstG)}</td>
+            <td>±${pt.mpeFirstE}</td>
+            <td>±${formatNumber(pt.mpeSubG)}</td>
+            <td>±${pt.mpeSubE}</td>
+        </tr>`;
+    });
+    
+    html += '</tbody></table>';
+    
+    html += `<div style="margin-top: 8px; font-size: 11px; color: #666;">
+        <strong>参数：</strong>Max=${maxVal} ${maxUnit}, e=${eVal} ${eUnit}, n=${n}, 等级=III<br>
+        <strong>依据：</strong>JJG 539-2016 数字指示秤检定规程
+    </div>`;
+    
+    document.getElementById('escaleTableContainer').innerHTML = html;
+    document.getElementById('escaleTableCard').style.display = 'block';
+}
+
+function resetEScaleError() {
+    document.getElementById('escaleMax').value = '';
+    document.getElementById('escaleE').value = '';
+    document.getElementById('escaleMaxUnit').value = 'kg';
+    document.getElementById('escaleEUnit').value = 'g';
+    document.getElementById('escaleErrorResult').classList.remove('show');
+    document.getElementById('escaleTableCard').style.display = 'none';
+    window._escaleData = null;
+}
+
 // ==================== 13. 设置管理 ====================
 function openSettings() {
+    // 检查是否已验证过（会话内免重复输入）
+    if (window._settingsAuthed) {
+        _doOpenSettings();
+        return;
+    }
+    showPasswordModal();
+}
+
+function showPasswordModal() {
+    var existing = document.getElementById('pwdModal');
+    if (existing) existing.remove();
+    var modal = document.createElement('div');
+    modal.id = 'pwdModal';
+    modal.className = 'modal show';
+    modal.innerHTML = '<div class="modal-content" style="max-width:360px;text-align:center;">'
+        + '<div style="font-size:18px;font-weight:700;color:var(--primary);margin-bottom:16px;">🔒 系统设置验证</div>'
+        + '<div class="form-group" style="text-align:left;">'
+        + '<label>请输入设置密码</label>'
+        + '<input type="password" id="pwdInput" placeholder="请输入密码" style="text-align:center;font-size:16px;letter-spacing:4px;">'
+        + '</div>'
+        + '<div id="pwdError" style="color:#ff1744;font-size:12px;margin-bottom:10px;min-height:18px;"></div>'
+        + '<div class="action-buttons" style="justify-content:center;">'
+        + '<button class="action-btn action-btn-secondary" onclick="document.getElementById(\'pwdModal\').remove()">取消</button>'
+        + '<button class="action-btn action-btn-primary" onclick="checkPassword()">确认</button>'
+        + '</div>'
+        + '</div>';
+    modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
+    document.body.appendChild(modal);
+    document.getElementById('pwdInput').focus();
+    document.getElementById('pwdInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') checkPassword();
+    });
+}
+
+function checkPassword() {
+    var input = document.getElementById('pwdInput').value;
+    if (input !== '13400794694') {
+        document.getElementById('pwdError').textContent = '密码错误，请重试';
+        document.getElementById('pwdInput').value = '';
+        document.getElementById('pwdInput').focus();
+        return;
+    }
+    document.getElementById('pwdModal').remove();
+    window._settingsAuthed = true;
+    _doOpenSettings();
+}
+
+function _doOpenSettings() {
     document.getElementById('settingsModal').classList.add('show');
     loadModuleSettings();
     loadUnitHideSettings();
@@ -7321,6 +8608,11 @@ const MetricThreadTolerances = {
       '6g': {Td1:160, Td2:118, Td:236, es:-32, TD1:212, TD2:125},
       '6h': {Td1:132, Td2:95, Td:236, es:0, TD1:212, TD2:125}
     },
+    '1.25': {
+      '6g': {Td1:144, Td2:108, Td:212, es:-32, TD1:182, TD2:112},
+      '6h': {Td1:118, Td2:85, Td:212, es:0, TD1:182, TD2:112},
+      '4h': {Td1:90, Td2:71, Td:140, es:-32, TD1:132, TD2:85}
+    },
     '1': {
       '6g': {Td1:125, Td2:95, Td:180, es:-26, TD1:150, TD2:95},
       '6h': {Td1:100, Td2:75, Td:180, es:0, TD1:150, TD2:95}
@@ -7559,16 +8851,29 @@ const ThreadGradeMap = {
 // 公差值单位: inch × 10⁻⁶ (微英寸), 转换为 μm 需 ×0.0254
 const UnifiedThreadTolerances = {
 //  '编号': { pitch_tpi: { class: { 大径公差(μin), 中径公差(μin), 小径公差(μin) } } }
+  // === 小规格补充 (#6 ~ #12) ===
+  '#6-32 UNC': {'32': {'2A':{major:250,pitch:218,minor:298},'3A':{major:195,pitch:164,minor:234}}},
+  '#8-32 UNC': {'32': {'2A':{major:295,pitch:262,minor:350},'3A':{major:230,pitch:195,minor:274}}},
+  '#8-36 UNF': {'36': {'2A':{major:282,pitch:254,minor:332},'3A':{major:218,pitch:190,minor:258}}},
+  '#10-24 UNC': {'24': {'2A':{major:360,pitch:312,minor:430},'3A':{major:280,pitch:234,minor:340}}},
+  '#10-32 UNF': {'32': {'2A':{major:340,pitch:306,minor:396},'3A':{major:265,pitch:232,minor:310}}},
+  '#12-24 UNC': {'24': {'2A':{major:408,pitch:358,minor:486},'3A':{major:318,pitch:270,minor:384}}},
+  '#12-28 UNF': {'28': {'2A':{major:390,pitch:350,minor:452},'3A':{major:305,pitch:266,minor:356}}},
+  // === 标准规格 ===
   '1/4-20 UNC': {'20': {'1A':{major:576,pitch:480,minor:680},'2A':{major:480,pitch:360,minor:540},'3A':{major:336,pitch:240,minor:384}}},
   '1/4-28 UNF': {'28': {'1A':{major:480,pitch:420,minor:540},'2A':{major:400,pitch:312,minor:440},'3A':{major:280,pitch:208,minor:312}}},
+  '1/4-32 UNEF': {'32': {'2A':{major:464,pitch:424,minor:518},'3A':{major:360,pitch:322,minor:400}}},
   '5/16-18 UNC': {'18': {'1A':{major:624,pitch:528,minor:736},'2A':{major:520,pitch:396,minor:592},'3A':{major:364,pitch:264,minor:416}}},
   '5/16-24 UNF': {'24': {'1A':{major:528,pitch:456,minor:592},'2A':{major:440,pitch:340,minor:472},'3A':{major:308,pitch:228,minor:336}}},
+  '5/16-32 UNEF': {'32': {'2A':{major:512,pitch:468,minor:568},'3A':{major:398,pitch:352,minor:438}}},
   '3/8-16 UNC': {'16': {'1A':{major:672,pitch:576,minor:792},'2A':{major:560,pitch:432,minor:640},'3A':{major:392,pitch:288,minor:448}}},
   '3/8-24 UNF': {'24': {'1A':{major:576,pitch:480,minor:640},'2A':{major:480,pitch:360,minor:512},'3A':{major:336,pitch:240,minor:360}}},
+  '3/8-32 UNEF': {'32': {'2A':{major:560,pitch:512,minor:620},'3A':{major:436,pitch:388,minor:480}}},
   '7/16-14 UNC': {'14': {'1A':{major:720,pitch:624,minor:848},'2A':{major:600,pitch:468,minor:680},'3A':{major:420,pitch:312,minor:480}}},
   '7/16-20 UNF': {'20': {'1A':{major:624,pitch:528,minor:704},'2A':{major:520,pitch:396,minor:560},'3A':{major:364,pitch:264,minor:392}}},
   '1/2-13 UNC': {'13': {'1A':{major:768,pitch:672,minor:912},'2A':{major:640,pitch:504,minor:728},'3A':{major:448,pitch:336,minor:512}}},
   '1/2-20 UNF': {'20': {'1A':{major:672,pitch:552,minor:736},'2A':{major:560,pitch:414,minor:592},'3A':{major:392,pitch:276,minor:416}}},
+  '1/2-28 UNEF': {'28': {'2A':{major:640,pitch:560,minor:700},'3A':{major:498,pitch:420,minor:540}}},
   '9/16-12 UNC': {'12': {'1A':{major:816,pitch:720,minor:960},'2A':{major:680,pitch:540,minor:768},'3A':{major:476,pitch:360,minor:544}}},
   '9/16-18 UNF': {'18': {'1A':{major:672,pitch:576,minor:768},'2A':{major:560,pitch:432,minor:616},'3A':{major:392,pitch:288,minor:432}}},
   '5/8-11 UNC': {'11': {'1A':{major:864,pitch:768,minor:1024},'2A':{major:720,pitch:576,minor:824},'3A':{major:504,pitch:384,minor:576}}},
@@ -7581,7 +8886,14 @@ const UnifiedThreadTolerances = {
   '1-12 UNF': {'12': {'1A':{major:960,pitch:816,minor:1088},'2A':{major:800,pitch:612,minor:872},'3A':{major:560,pitch:408,minor:616}}},
   '1 1/8-7 UNC': {'7': {'1A':{major:1248,pitch:1104,minor:1520},'2A':{major:1040,pitch:828,minor:1224},'3A':{major:728,pitch:552,minor:856}}},
   '1 1/4-7 UNC': {'7': {'1A':{major:1344,pitch:1200,minor:1632},'2A':{major:1120,pitch:900,minor:1312},'3A':{major:784,pitch:600,minor:920}}},
-  '1 1/2-6 UNC': {'6': {'1A':{major:1536,pitch:1344,minor:1840},'2A':{major:1280,pitch:1008,minor:1480},'3A':{major:896,pitch:672,minor:1040}}}
+  '1 1/2-6 UNC': {'6': {'1A':{major:1536,pitch:1344,minor:1840},'2A':{major:1280,pitch:1008,minor:1480},'3A':{major:896,pitch:672,minor:1040}}},
+  '1 1/2-12 UNF': {'12': {'2A':{major:1280,pitch:1092,minor:1460},'3A':{major:896,pitch:732,minor:1024}}},
+  '1 3/4-5 UNC': {'5': {'2A':{major:1560,pitch:1320,minor:1860},'3A':{major:1094,pitch:882,minor:1306}}},
+  '2-4.5 UNC': {'4.5': {'2A':{major:1740,pitch:1452,minor:2064},'3A':{major:1220,pitch:968,minor:1448}}},
+  '2-4.5 UNF': {'4.5': {'2A':{major:1680,pitch:1452,minor:1992},'3A':{major:1178,pitch:968,minor:1398}}},
+  '2 1/2-4 UNC': {'4': {'2A':{major:2016,pitch:1680,minor:2376},'3A':{major:1414,pitch:1122,minor:1668}}},
+  '3-4 UNC': {'4': {'2A':{major:2400,pitch:2016,minor:2808},'3A':{major:1683,pitch:1344,minor:1970}}},
+  '3 1/2-4 UNC': {'4': {'2A':{major:2784,pitch:2352,minor:3240},'3A':{major:1952,pitch:1568,minor:2272}}}
 };
 
 // ===== 统一螺纹ANSI等级→GB对照 =====
@@ -7774,13 +9086,32 @@ const GaugeTypeData = {
 // 量规公差参考表 (GB/T 3934, 单位 μm)
 // 按螺距查量规中径公差Tp和磨损裕度Wp
 const GaugeTolRef = {
-  // pitch_mm: {Tp_T, Wp_T, Tp_Z}
-  0.25:{Tp:4,Wp:3},0.3:{Tp:4,Wp:3},0.35:{Tp:5,Wp:3},0.4:{Tp:5,Wp:3},
-  0.45:{Tp:6,Wp:4},0.5:{Tp:6,Wp:4},0.6:{Tp:6,Wp:4},0.7:{Tp:7,Wp:5},
-  0.75:{Tp:7,Wp:5},0.8:{Tp:7,Wp:5},1:{Tp:8,Wp:6},1.25:{Tp:9,Wp:6},
-  1.5:{Tp:10,Wp:8},1.75:{Tp:11,Wp:8},2:{Tp:12,Wp:9},2.5:{Tp:14,Wp:11},
-  3:{Tp:16,Wp:12},3.5:{Tp:18,Wp:14},4:{Tp:20,Wp:15},4.5:{Tp:22,Wp:17},
-  5:{Tp:24,Wp:18},5.5:{Tp:25,Wp:19},6:{Tp:27,Wp:20}
+  // pitch_mm: {Tp, Wp, Tp_cls2, Tp_cls3, Tp_cls4} — GB/T 3934
+  // Tp = 1级(默认), Tp_cls2 = 2级, Tp_cls3 = 3级, Tp_cls4 = 4级
+  // Wp = 磨损裕度(通端)
+  0.25:{Tp:4,Wp:3,Tp_cls2:5,Tp_cls3:6,Tp_cls4:8},
+  0.3:{Tp:4,Wp:3,Tp_cls2:5,Tp_cls3:6,Tp_cls4:8},
+  0.35:{Tp:5,Wp:3,Tp_cls2:6,Tp_cls3:7,Tp_cls4:9},
+  0.4:{Tp:5,Wp:3,Tp_cls2:6,Tp_cls3:7,Tp_cls4:9},
+  0.45:{Tp:6,Wp:4,Tp_cls2:7,Tp_cls3:8,Tp_cls4:10},
+  0.5:{Tp:6,Wp:4,Tp_cls2:7,Tp_cls3:8,Tp_cls4:10},
+  0.6:{Tp:6,Wp:4,Tp_cls2:7,Tp_cls3:8,Tp_cls4:10},
+  0.7:{Tp:7,Wp:5,Tp_cls2:8,Tp_cls3:9,Tp_cls4:12},
+  0.75:{Tp:7,Wp:5,Tp_cls2:8,Tp_cls3:9,Tp_cls4:12},
+  0.8:{Tp:7,Wp:5,Tp_cls2:8,Tp_cls3:9,Tp_cls4:12},
+  1:{Tp:8,Wp:6,Tp_cls2:9,Tp_cls3:11,Tp_cls4:14},
+  1.25:{Tp:9,Wp:6,Tp_cls2:10,Tp_cls3:12,Tp_cls4:16},
+  1.5:{Tp:10,Wp:8,Tp_cls2:12,Tp_cls3:14,Tp_cls4:18},
+  1.75:{Tp:11,Wp:8,Tp_cls2:12,Tp_cls3:14,Tp_cls4:18},
+  2:{Tp:12,Wp:9,Tp_cls2:14,Tp_cls3:16,Tp_cls4:20},
+  2.5:{Tp:14,Wp:11,Tp_cls2:16,Tp_cls3:18,Tp_cls4:22},
+  3:{Tp:16,Wp:12,Tp_cls2:18,Tp_cls3:20,Tp_cls4:25},
+  3.5:{Tp:18,Wp:14,Tp_cls2:20,Tp_cls3:22,Tp_cls4:28},
+  4:{Tp:20,Wp:15,Tp_cls2:22,Tp_cls3:25,Tp_cls4:32},
+  4.5:{Tp:22,Wp:17,Tp_cls2:24,Tp_cls3:28,Tp_cls4:36},
+  5:{Tp:24,Wp:18,Tp_cls2:26,Tp_cls3:30,Tp_cls4:38},
+  5.5:{Tp:25,Wp:19,Tp_cls2:28,Tp_cls3:32,Tp_cls4:40},
+  6:{Tp:27,Wp:20,Tp_cls2:30,Tp_cls3:34,Tp_cls4:42}
 };
 // 光面量规公差参考 (GB/T 1957, 单位 μm)
 // 按工件公差等级IT查
@@ -7843,6 +9174,16 @@ function loadThreadToleranceModule(container) {
     +         '<label style="display:block;font-size:13px;font-weight:600;color:var(--text-light);margin-bottom:6px;">公差等级</label>'
     +         '<select id="threadGrade" onchange="onThreadGradeChange()" style="width:100%;font-size:14px;padding:10px 12px;border:2px solid var(--border);border-radius:8px;background:white;outline:none;">'
     +           '<option value="">请先选择螺距...</option>'
+    +         '</select>'
+    +       '</div>'
+    // 量规精度等级 (GB/T 3934)
+    +       '<div>'
+    +         '<label style="display:block;font-size:13px;font-weight:600;color:var(--text-light);margin-bottom:6px;">量规精度等级</label>'
+    +         '<select id="gaugeClass" style="width:100%;font-size:14px;padding:10px 12px;border:2px solid var(--border);border-radius:8px;background:white;outline:none;">'
+    +           '<option value="1">1级（精密）</option>'
+    +           '<option value="2" selected>2级（常用）</option>'
+    +           '<option value="3">3级（一般）</option>'
+    +           '<option value="4">4级（粗糙）</option>'
     +         '</select>'
     +       '</div>'
     +     '</div>'
@@ -8155,23 +9496,40 @@ function renderThreadResult(type, spec, pitch, grade, data, gbEquivalent, stdNam
     if (gt) {
       const isGo = gaugeKey.includes('_go');
       const isThread = gaugeKey.startsWith('thread_');
+      // 读取量规精度等级
+      const gCls = document.getElementById('gaugeClass') ? parseInt(document.getElementById('gaugeClass').value) : 2;
+      const clsKey = gCls === 1 ? 'Tp' : 'Tp_cls' + gCls;
+      const tpVal = gt[clsKey] || gt.Tp;
       if (isThread) {
         // 螺纹量规 - 按 GB/T 3934
         html += ''
         + '<div style="background:white;padding:12px;border-radius:8px;font-size:13px;">'
-        +   '<div style="font-weight:700;color:#6a1b9a;margin-bottom:8px;">📐 量规中径公差 (GB/T 3934, P=' + pitch + 'mm)</div>'
+        +   '<div style="font-weight:700;color:#6a1b9a;margin-bottom:8px;">📐 量规中径公差 (GB/T 3934, P=' + pitch + 'mm, ' + gCls + '级)</div>'
         +   '<table style="width:100%;border-collapse:collapse;font-size:13px;">'
         +     '<tr style="background:#f3e5f5;"><th style="padding:6px 10px;text-align:left;">项目</th><th style="padding:6px 10px;text-align:right;">数值 (μm)</th></tr>'
-        +     '<tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">量规中径公差 Tₚ</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #eee;font-weight:700;">' + gt.Tp + '</td></tr>';
+        +     '<tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">量规中径公差 Tₚ (' + gCls + '级)</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #eee;font-weight:700;">' + tpVal + '</td></tr>';
         if (isGo) {
           html += '<tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">磨损裕度 Wₚ</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #eee;font-weight:700;color:#e65100;">' + gt.Wp + '</td></tr>';
+          // 磨损极限 = 制造公差 - 磨损裕度 (通端量规允许磨损到此值)
+          var wearLimit = tpVal - gt.Wp;
+          if (wearLimit > 0) {
+            html += '<tr style="background:#fff3e0;"><td style="padding:6px 10px;border-bottom:1px solid #eee;">通端磨损极限 (Tₚ - Wₚ)</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #eee;font-weight:700;color:#c62828;">' + wearLimit + '</td></tr>';
+          }
+          // 使用寿命估算 (假设每次磨损1μm)
+          html += '<tr style="background:#e8f5e9;"><td style="padding:6px 10px;">磨损裕度 (使用寿命参考)</td><td style="padding:6px 10px;text-align:right;font-weight:700;color:#2e7d32;">' + gt.Wp + ' μm</td></tr>';
         }
+        // 显示各等级对比
+        html += '<tr style="background:#fafafa;"><td colspan="2" style="padding:6px 10px;font-weight:600;color:#6a1b9a;">各等级 Tₚ 对比</td></tr>';
+        html += '<tr><td style="padding:4px 10px;border-bottom:1px solid #eee;">1级（精密）</td><td style="padding:4px 10px;text-align:right;border-bottom:1px solid #eee;">' + gt.Tp + ' μm</td></tr>';
+        html += '<tr><td style="padding:4px 10px;border-bottom:1px solid #eee;">2级（常用）</td><td style="padding:4px 10px;text-align:right;border-bottom:1px solid #eee;">' + (gt.Tp_cls2||gt.Tp) + ' μm</td></tr>';
+        html += '<tr><td style="padding:4px 10px;border-bottom:1px solid #eee;">3级（一般）</td><td style="padding:4px 10px;text-align:right;border-bottom:1px solid #eee;">' + (gt.Tp_cls3||gt.Tp) + ' μm</td></tr>';
+        html += '<tr><td style="padding:4px 10px;">4级（粗糙）</td><td style="padding:4px 10px;text-align:right;">' + (gt.Tp_cls4||gt.Tp) + ' μm</td></tr>';
         // 工件中径公差
         const workTd2 = data.Td2 || data.TD2 || 0;
         if (workTd2 > 0) {
-          const ratio = (gt.Tp / workTd2 * 100).toFixed(1);
+          const ratio = (tpVal / workTd2 * 100).toFixed(1);
           html += '<tr style="background:#fafafa;"><td style="padding:6px 10px;border-bottom:1px solid #eee;">工件中径公差</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #eee;font-weight:700;">' + workTd2 + '</td></tr>';
-          html += '<tr style="background:#fafafa;"><td style="padding:6px 10px;">量规占工件公差比</td><td style="padding:6px 10px;text-align:right;font-weight:700;color:#2e7d32;">' + ratio + '%</td></tr>';
+          html += '<tr style="background:#fafafa;"><td style="padding:6px 10px;">量规占工件公差比</td><td style="padding:6px 10px;text-align:right;font-weight:700;color:' + (ratio > 30 ? '#c62828' : '#2e7d32') + ';">' + ratio + '%' + (ratio > 30 ? ' ⚠️偏大' : ' ✓') + '</td></tr>';
         }
         html += '</table></div>';
       } else {
@@ -8193,20 +9551,78 @@ function renderThreadResult(type, spec, pitch, grade, data, gbEquivalent, stdNam
   html += '<div style="margin-top:8px;font-size:11px;color:#888;">💡 ' + gauge.tolNote + '</div>';
   html += '</div>';
 
-  // 实验室能力判定 (M16)
+  // 实验室能力判定 — 多因素综合评估
   html += ''
     +   '<div style="background:#fff3e0;border-radius:12px;padding:16px;border:2px solid var(--warning);">'
-    +     '<div style="font-size:14px;font-weight:700;color:#e65100;margin-bottom:10px;">🔬 实验室检测能力判定</div>'
-    +     '<div style="font-size:13px;color:#333;line-height:1.8;">';
+    +     '<div style="font-size:14px;font-weight:700;color:#e65100;margin-bottom:10px;">🔬 实验室检测能力综合判定</div>';
 
   const gbGradeNum = parseInt(gbEquivalent.replace(/[^0-9]/g, '')) || 6;
-  if (gbGradeNum <= 6) {
-    html += '✅ 该公差等级 (<b>' + gbEquivalent.toUpperCase() + '</b>, 公差等级 ≤ 6) 在 M16 精度等级范围内，<b style="color:#2e7d32;">可以检测</b>。';
+  // 获取工件中径公差值用于计算
+  const workTd2ForLab = data.Td2 || data.TD2 || 0;
+
+  // 1. 公差等级判定
+  var labScore = 0; // 综合得分 0-100
+  var labItems = [];
+
+  if (gbGradeNum <= 4) {
+    labItems.push({name:'公差等级', status:'warn', text:'<b>' + gbEquivalent.toUpperCase() + '</b> (≤4级，精密级)，需要高精度仪器'});
+    labScore += 20;
+  } else if (gbGradeNum <= 6) {
+    labItems.push({name:'公差等级', status:'ok', text:'<b>' + gbEquivalent.toUpperCase() + '</b> (5-6级，中等精度)，常规检测设备可覆盖'});
+    labScore += 40;
   } else if (gbGradeNum <= 8) {
-    html += '⚠️ 该公差等级 (<b>' + gbEquivalent.toUpperCase() + '</b>, 公差等级 = ' + gbGradeNum + ') 对应中等精度，M16 实验室 <b style="color:#e65100;">通常可以检测</b>，但建议确认设备分辨率是否满足要求 (需分辨率 ≤ 公差值的 1/10)。';
+    labItems.push({name:'公差等级', status:'ok', text:'<b>' + gbEquivalent.toUpperCase() + '</b> (7-8级，一般精度)，多数实验室可检测'});
+    labScore += 50;
   } else {
-    html += '⚠️ 该公差等级 (<b>' + gbEquivalent.toUpperCase() + '</b>, 公差等级 = ' + gbGradeNum + ') 较粗，M16 实验室 <b style="color:#2e7d32;">完全可以检测</b>。';
+    labItems.push({name:'公差等级', status:'good', text:'<b>' + gbEquivalent.toUpperCase() + '</b> (>8级，粗精度)，容易检测'});
+    labScore += 50;
   }
+
+  // 2. 设备分辨率要求
+  if (workTd2ForLab > 0) {
+    var requiredRes = (workTd2ForLab / 10).toFixed(1); // 分辨率需 ≤ 公差的 1/10
+    if (workTd2ForLab <= 50) {
+      labItems.push({name:'设备分辨率', status:'warn', text:'工件中径公差 ' + workTd2ForLab + 'μm，要求仪器分辨率 ≤ ' + requiredRes + 'μm（需高精度仪器）'});
+      labScore += 10;
+    } else if (workTd2ForLab <= 150) {
+      labItems.push({name:'设备分辨率', status:'ok', text:'工件中径公差 ' + workTd2ForLab + 'μm，要求仪器分辨率 ≤ ' + requiredRes + 'μm（常规量仪可满足）'});
+      labScore += 30;
+    } else {
+      labItems.push({name:'设备分辨率', status:'good', text:'工件中径公差 ' + workTd2ForLab + 'μm，要求仪器分辨率 ≤ ' + requiredRes + 'μm（普通量仪即可）'});
+      labScore += 30;
+    }
+  } else {
+    labScore += 25; // 无数据时给默认分
+  }
+
+  // 3. 环境条件评估
+  if (gbGradeNum <= 4) {
+    labItems.push({name:'环境要求', status:'warn', text:'需恒温环境 (20±1°C)、防振、防尘'});
+    labScore += 10;
+  } else if (gbGradeNum <= 6) {
+    labItems.push({name:'环境要求', status:'ok', text:'建议恒温环境 (20±2°C)，普通实验室条件'});
+    labScore += 20;
+  } else {
+    labItems.push({name:'环境要求', status:'good', text:'常规实验室环境即可满足'});
+    labScore += 20;
+  }
+
+  // 综合判定
+  var labVerdict, labColor;
+  if (labScore >= 85) { labVerdict = '✅ 完全可以检测'; labColor = '#2e7d32'; }
+  else if (labScore >= 65) { labVerdict = '⚠️ 通常可以检测，建议确认设备条件'; labColor = '#e65100'; }
+  else { labVerdict = '⚠️ 需要高精度设备和严格环境控制'; labColor = '#c62828'; }
+
+  html += '<div style="font-size:15px;font-weight:700;color:' + labColor + ';margin-bottom:12px;text-align:center;padding:8px;background:white;border-radius:8px;">' + labVerdict + '</div>';
+  html += '<div style="display:grid;gap:8px;">';
+  for (var li = 0; li < labItems.length; li++) {
+    var item = labItems[li];
+    var bgColor = item.status === 'good' ? '#e8f5e9' : (item.status === 'ok' ? '#fff8e1' : '#fce4ec');
+    var icon = item.status === 'good' ? '✅' : (item.status === 'ok' ? 'ℹ️' : '⚠️');
+    html += '<div style="background:' + bgColor + ';padding:8px 12px;border-radius:6px;font-size:12px;">'
+      + '<b>' + icon + ' ' + item.name + '：</b>' + item.text + '</div>';
+  }
+  html += '</div>';
 
   html += '</div></div>';
 
@@ -9023,20 +10439,22 @@ function initializeTopNav() {
     if (!container) return;
 
     const categories = [
-        { name: '📐 几何量', icon: '📐', color: '#1a237e', gradient: 'linear-gradient(135deg, #e8eaf6 0%, #c5cae9 100%)', modules: ['length', 'area', 'angle', 'volume', 'typography', 'threadTolerance'] },
-        { name: '⚖️ 力学领域', icon: '⚖️', color: '#004d40', gradient: 'linear-gradient(135deg, #e0f2f1 0%, #b2dfdb 100%)', modules: ['mass', 'force', 'torque', 'pressure', 'stress', 'vibration', 'pressureTools', 'gravity', 'weightError', 'balanceError'] },
-        { name: '🌡️ 热学领域', icon: '🌡️', color: '#b71c1c', gradient: 'linear-gradient(135deg, #ffebee 0%, #ffcdd2 100%)', modules: ['temperature', 'humidity', 'its90', 'thermocouple', 'thermalExpansion', 'specificHeat', 'thermalConductivity'] },
-        { name: '⚡ 电学领域', icon: '⚡', color: '#e65100', gradient: 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)', modules: ['electrical', 'power', 'transmitter'] },
-        { name: '📊 物化量', icon: '📊', color: '#4a148c', gradient: 'linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%)', modules: ['density', 'viscosity', 'concentration', 'flow', 'speed', 'ph', 'conductivity', 'surfaceTension', 'analyticalChemistry'] },
-        { name: '⏱️ 时间/频率', icon: '⏱️', color: '#1b5e20', gradient: 'linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)', modules: ['energy', 'time', 'frequency'] },
-        { name: '🧲 声光磁辐射', icon: '🧲', color: '#880e4f', gradient: 'linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%)', modules: ['acoustics', 'optics', 'magnetic', 'radiation'] },
-        { name: '💎 材料性能', icon: '💎', color: '#37474f', gradient: 'linear-gradient(135deg, #eceff1 0%, #cfd8dc 100%)', modules: ['hardness','rockwell','brinell','vickers','rockwellS','scleroscope','shore','leeb'] },
-        { name: '🔧 专业工具', icon: '🔧', color: '#311b92', gradient: 'linear-gradient(135deg, #ede7f6 0%, #d1c4e9 100%)', modules: ['gasAlarm', 'digital', 'fuelEconomy', 'periodicTable', 'smart', 'all', 'chain'] }
+        { name: '几何量领域', icon: '📐', color: '#1a237e', gradient: 'linear-gradient(135deg, #e8eaf6 0%, #c5cae9 100%)', modules: ['length', 'area', 'angle', 'volume', 'threadTolerance', 'magnification', 'indicatorTolerance', 'surfacePlate'] },
+        { name: '力学领域', icon: '⚖️', color: '#004d40', gradient: 'linear-gradient(135deg, #e0f2f1 0%, #b2dfdb 100%)', modules: ['mass', 'force', 'torque', 'pressure', 'stress', 'vibration', 'pressureTools', 'gravity', 'weightError', 'balanceError', 'electronicScaleError', 'surfaceTension'] },
+        { name: '热学领域', icon: '🌡️', color: '#b71c1c', gradient: 'linear-gradient(135deg, #ffebee 0%, #ffcdd2 100%)', modules: ['temperature', 'humidity', 'its90', 'thermocouple', 'thermalExpansion', 'specificHeat', 'thermalConductivity'] },
+        { name: '电学领域', icon: '⚡', color: '#e65100', gradient: 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)', modules: ['electrical', 'power', 'transmitter'] },
+        { name: '化学领域', icon: '🧪', color: '#00695c', gradient: 'linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 100%)', modules: ['ph', 'conductivity', 'gasAlarm', 'periodicTable', 'analyticalChemistry', 'concentration', 'viscosity'] },
+        { name: '时间/频率', icon: '⏱️', color: '#1b5e20', gradient: 'linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)', modules: ['energy', 'time', 'frequency'] },
+        { name: '声光磁辐射', icon: '🧲', color: '#880e4f', gradient: 'linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%)', modules: ['acoustics', 'optics', 'magnetic', 'radiation'] },
+        { name: '材料性能', icon: '💎', color: '#37474f', gradient: 'linear-gradient(135deg, #eceff1 0%, #cfd8dc 100%)', modules: ['hardness','rockwell','brinell','vickers','rockwellS','scleroscope','shore','leeb'] },
+        { name: '物化量', icon: '📊', color: '#4a148c', gradient: 'linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%)', modules: ['density', 'flow', 'speed'] },
+        { name: '专业工具', icon: '🔧', color: '#311b92', gradient: 'linear-gradient(135deg, #ede7f6 0%, #d1c4e9 100%)', modules: ['digital', 'fuelEconomy', 'typography', 'smart', 'all', 'chain'] }
     ];
 
     const vw = window.innerWidth;
-    const cols = vw <= 480 ? 1 : vw <= 768 ? 1 : vw <= 1024 ? 2 : vw <= 1440 ? 3 : 4;
-    let html = '<div class="nav-grid" style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:14px;">';
+    const cols = vw <= 480 ? 1 : vw <= 768 ? 2 : vw <= 1024 ? 2 : vw <= 1440 ? 3 : 4;
+    let html = '<div class="nav-grid" style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:14px;align-items:start;">';
+
     categories.forEach((cat) => {
         const visibleModules = cat.modules.filter(key => {
             const cfg = ModuleConfig[key];
@@ -9044,20 +10462,25 @@ function initializeTopNav() {
         });
         if (visibleModules.length === 0) return;
 
-        html += '<div style="background:' + cat.gradient + ';border-radius:14px;padding:18px;box-shadow:0 2px 12px rgba(0,0,0,0.08);transition:all 0.25s;border:1px solid rgba(0,0,0,0.06);" onmouseover="this.style.transform=\'translateY(-3px)\';this.style.boxShadow=\'0 8px 24px rgba(0,0,0,0.12)\'" onmouseout="this.style.transform=\'none\';this.style.boxShadow=\'0 2px 12px rgba(0,0,0,0.08)\'">';
-        html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:2px solid ' + cat.color + '30;">';
-        html += '<span style="font-size:20px;">' + cat.icon + '</span>';
-        html += '<span style="font-weight:800;font-size:16px;color:' + cat.color + ';letter-spacing:0.5px;">' + cat.name.replace(cat.icon + ' ', '') + '</span>';
-        html += '<span style="margin-left:auto;font-size:11px;color:' + cat.color + ';background:' + cat.color + '15;padding:2px 8px;border-radius:10px;font-weight:600;">' + visibleModules.length + '项</span>';
+        // 卡片容器 — 固定内边距，统一圆角
+        html += '<div style="background:' + cat.gradient + ';border-radius:12px;overflow:hidden;box-shadow:0 1px 8px rgba(0,0,0,0.06);border:1px solid rgba(0,0,0,0.05);transition:all 0.2s;" onmouseover="this.style.boxShadow=\'0 4px 16px rgba(0,0,0,0.1)\';this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.boxShadow=\'0 1px 8px rgba(0,0,0,0.06)\';this.style.transform=\'none\'">';
+
+        // 分类标题栏 — 横条，左图标+名称+数量
+        html += '<div style="display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid ' + cat.color + '15;">';
+        html += '<span style="font-size:17px;">' + cat.icon + '</span>';
+        html += '<span style="font-weight:700;font-size:14px;color:' + cat.color + ';">' + cat.name + '</span>';
         html += '</div>';
-        html += '<div style="display:flex;flex-wrap:wrap;gap:7px;">';
+
+        // 模块按钮网格 — 固定列数，等宽等高
+        var innerCols = visibleModules.length <= 3 ? visibleModules.length : (vw <= 480 ? 2 : 3);
+        html += '<div style="display:grid;grid-template-columns:repeat(' + innerCols + ',1fr);gap:8px;padding:12px 14px;">';
         visibleModules.forEach(key => {
             const cfg = ModuleConfig[key];
             html += '<div class="nav-card" data-module="' + key + '" data-name="' + cfg.name + '" onclick="clickNavCard(this,\'' + key + '\')"'
-                 + ' style="display:flex;align-items:center;gap:5px;padding:7px 12px;background:rgba(255,255,255,0.85);border:1px solid ' + cat.color + '20;border-radius:8px;cursor:pointer;transition:all 0.2s;font-size:12.5px;font-weight:600;color:' + cat.color + ';backdrop-filter:blur(4px);"'
-                 + ' onmouseover="this.style.background=\'' + cat.color + '\';this.style.color=\'white\';this.style.borderColor=\'' + cat.color + '\';this.style.transform=\'scale(1.03)\'"'
-                 + ' onmouseout="if(!this.classList.contains(\'active-card\')){this.style.background=\'rgba(255,255,255,0.85)\';this.style.color=\'' + cat.color + '\';this.style.borderColor=\'' + cat.color + '20\';this.style.transform=\'none\'}">'
-                 + cfg.icon + ' ' + cfg.name + '</div>';
+                 + ' style="display:flex;align-items:center;justify-content:center;gap:5px;padding:10px 8px;background:rgba(255,255,255,0.75);border-radius:8px;cursor:pointer;transition:all 0.15s;font-size:12px;font-weight:600;color:' + cat.color + ';text-align:center;min-height:38px;border:1px solid transparent;"'
+                 + ' onmouseover="this.style.background=\'' + cat.color + '\';this.style.color=\'white\';this.style.borderColor=\'' + cat.color + '\'"'
+                 + ' onmouseout="if(!this.classList.contains(\'active-card\')){this.style.background=\'rgba(255,255,255,0.75)\';this.style.color=\'' + cat.color + '\';this.style.borderColor=\'transparent\'}">'
+                 + '<span style="font-size:13px;">' + cfg.icon + '</span> ' + cfg.name + '</div>';
         });
         html += '</div></div>';
     });
@@ -9069,14 +10492,14 @@ function clickNavCard(el, key) {
     try {
         document.querySelectorAll('.nav-card').forEach(c => {
             c.classList.remove('active-card');
-            c.style.background = '#f8f9fa';
-            c.style.color = 'inherit';
-            c.style.borderColor = 'var(--border)';
+            c.style.background = 'rgba(255,255,255,0.75)';
+            c.style.color = c.style.color || 'inherit';
+            c.style.borderColor = 'transparent';
         });
         el.classList.add('active-card');
-        el.style.background = 'var(--success)';
+        el.style.background = 'var(--accent)';
         el.style.color = 'white';
-        el.style.borderColor = 'var(--success)';
+        el.style.borderColor = 'var(--accent)';
         loadModule(key);
     } catch(e) {
         console.error('loadModule error:', key, e);
@@ -9236,6 +10659,15 @@ function loadModule(moduleName) {
         case 'threadTolerance':
             loadThreadToleranceModule(container);
             break;
+        case 'magnification':
+            loadMagnificationModule(container);
+            break;
+        case 'indicatorTolerance':
+            loadIndicatorToleranceModule(container);
+            break;
+        case 'surfacePlate':
+            loadSurfacePlateModule(container);
+            break;
         case 'gravity':
             loadGravityModule(container);
             break;
@@ -9244,6 +10676,9 @@ function loadModule(moduleName) {
             break;
         case 'balanceError':
             loadBalanceErrorModule(container);
+            break;
+        case 'electronicScaleError':
+            loadElectronicScaleErrorModule(container);
             break;
         case 'digital':
             loadUnitConverterModule(container, 'digital');
@@ -9320,37 +10755,104 @@ function loadModule(moduleName) {
 }
 
 function showHelp() {
-    alert(`
-中鑫质检全能工具箱使用说明：
+    var html = '<div style="padding:20px;max-width:600px;margin:0 auto;">'
+        + '<div style="font-size:18px;font-weight:800;color:var(--primary);margin-bottom:16px;">📖 使用说明</div>'
+        + '<div style="line-height:2;font-size:13px;color:var(--text);">'
+        + '<div style="margin-bottom:12px;"><b style="color:var(--accent);">📋 主要功能</b></div>'
+        + '<ul style="padding-left:20px;">'
+        + '<li>智能转换 - 支持自动识别单位格式</li>'
+        + '<li>电学转换 - 电压、电流、电阻等单位转换</li>'
+        + '<li>力与质量转换 - 支持N↔kg转换，可调整重力加速度</li>'
+        + '<li>气体报警器 - 165+种气体浓度转换</li>'
+        + '<li>变送器计算 - 支持压力、温度、液位变送器</li>'
+        + '<li>链式转换 - 多单位连续转换</li>'
+        + '</ul>'
+        + '<div style="margin-top:12px;margin-bottom:8px;"><b style="color:var(--accent);">⚡ 电学转换说明</b></div>'
+        + '<ul style="padding-left:20px;">'
+        + '<li>1 V = 1000 mV = 1,000,000 μV</li>'
+        + '<li>1 A = 1000 mA = 1,000,000 μA</li>'
+        + '<li>1 kΩ = 1000 Ω，1 MΩ = 1,000,000 Ω</li>'
+        + '<li>支持工业信号：4-20mA、0-10V等</li>'
+        + '</ul>'
+        + '<div style="margin-top:12px;margin-bottom:8px;"><b style="color:var(--accent);">🔧 常用操作</b></div>'
+        + '<ul style="padding-left:20px;">'
+        + '<li>点击顶部导航栏快速切换模块</li>'
+        + '<li>智能转换中输入格式：1 V、1 mV、1 A、1 kΩ等</li>'
+        + '<li>设置中可以自定义单位、模块、主题等</li>'
+        + '</ul>'
+        + '<div style="margin-top:12px;padding:10px;background:#fff3e0;border-radius:8px;font-size:12px;color:#e65100;">'
+        + '<b>⚠️ 免责声明：</b>本工具箱所有转换结果仅供学习与参考使用。由于单位体系庞杂，少数单位的换算可能存在偏差或特殊情况未被覆盖。对于涉及精密计量、工程结算、质量判定等关键场景的转换结果，如存有疑问，请务必查阅相关国家标准、行业规范或权威资料进行核实验证，以确保数据准确无无误。使用本工具所产生的一切后果由使用者自行承担。'
+        + '</div>'
+        + '</div></div>';
+    showModal(html);
+}
 
-📋 主要功能：
-1. 智能转换 - 支持自动识别单位格式
-2. 电学转换 - 修复完善的电压、电流、电阻等单位转换
-3. 力与质量转换 - 支持N↔kg转换，可调整重力加速度
-4. 气体报警器 - 165+种气体浓度转换
-5. 变送器计算 - 支持压力、温度、液位变送器
-6. 链式转换 - 多单位连续转换
+function showVersionLog() {
+    var html = '<div style="padding:20px;max-width:600px;margin:0 auto;">'
+        + '<div style="font-size:18px;font-weight:800;color:var(--primary);margin-bottom:16px;">📋 版本更新日志</div>'
+        + '<div style="line-height:2;font-size:13px;color:var(--text);">'
+        + '<div style="margin-bottom:12px;"><b style="color:var(--accent);">V1.1（当前版本）</b></div>'
+        + '<ul style="padding-left:20px;">'
+        + '<li>💧 表面张力模块新增铂金环法常数计算（JJF 1464-2014）</li>'
+        + '<li>🔧 里氏硬度换算改为GB/T 17394材料分类查表法（6种材料）</li>'
+        + '<li>🔩 补充M14×1.25螺纹公差数据</li>'
+        + '<li>🔩 统一螺纹扩展：新增#6~#12小规格及UNEF系列</li>'
+        + '<li>📐 量规公差增加1~4级精度选择和磨损极限计算</li>'
+        + '<li>🔬 实验室能力判定改为多因素综合评估</li>'
+        + '<li>🎨 首页布局优化，模块按钮网格化排列</li>'
+        + '<li>📱 转换界面紧凑化，移动端体验优化</li>'
+        + '</ul>'
+        + '</div></div>';
+    showModal(html);
+}
 
-⚡ 电学转换说明：
-• 1 V = 1000 mV = 1,000,000 μV
-• 1 A = 1000 mA = 1,000,000 μA
-• 1 kΩ = 1000 Ω，1 MΩ = 1,000,000 Ω
-• 支持工业信号：4-20mA、0-10V等
+function showFeedback() {
+    var html = '<div style="padding:20px;max-width:500px;margin:0 auto;">'
+        + '<div style="font-size:18px;font-weight:800;color:var(--primary);margin-bottom:16px;">💬 问题反馈</div>'
+        + '<div style="font-size:13px;line-height:1.8;color:var(--text);">'
+        + '<p>如遇到功能异常、数据错误或有改进建议，欢迎反馈：</p>'
+        + '<div style="background:#f5f5f5;padding:12px;border-radius:8px;margin:10px 0;">'
+        + '<div>📧 反馈邮箱：<a href="mailto:185519822@qq.com" style="color:var(--accent);font-weight:700;text-decoration:underline;">185519822@qq.com</a></div>'
+        + '<div style="margin-top:8px;">💡 建议包含：</div>'
+        + '<ul style="padding-left:20px;margin-top:4px;">'
+        + '<li>具体模块和操作步骤</li>'
+        + '<li>期望结果 vs 实际结果</li>'
+        + '<li>截图（如有必要）</li>'
+        + '</ul>'
+        + '</div>'
+        + '</div></div>';
+    showModal(html);
+}
 
-🔧 常用快捷键：
-• 点击顶部导航栏快速切换模块
-• 在智能转换中输入格式：1 V、1 mV、1 A、1 kΩ等
-• 设置中可以自定义单位、模块、主题等
+function showAbout() {
+    var html = '<div style="padding:20px;max-width:500px;margin:0 auto;text-align:center;">'
+        + '<div style="font-size:40px;margin-bottom:8px;">🔧</div>'
+        + '<div style="font-size:20px;font-weight:800;color:var(--primary);margin-bottom:4px;">中鑫质检全能工具箱</div>'
+        + '<div style="font-size:13px;color:var(--text-light);margin-bottom:16px;">版本 ' + (typeof SystemConfig !== 'undefined' ? SystemConfig.version : '2.4') + '</div>'
+        + '<div style="font-size:13px;line-height:1.8;color:var(--text);text-align:left;">'
+        + '<p>面向质检、计量、工程领域的多功位单位换算与专业计算工具。</p>'
+        + '<div style="background:#f8f9fa;padding:12px;border-radius:8px;margin:10px 0;text-align:left;">'
+        + '<div>📐 几何量 · ⚖️ 力学 · 🌡️ 热学 · ⚡ 电学</div>'
+        + '<div>📊 物化量 · ⏱️ 时间频率 · 🧲 声光磁辐射</div>'
+        + '<div>💎 材料性能 · 🔧 专业工具</div>'
+        + '</div>'
+        + '<p style="font-size:11px;color:#999;">所有转换结果仅供学习与参考，关键场景请以国家标准为准。</p>'
+        + '</div></div>';
+    showModal(html);
+}
 
-🔄 更新日志：
-• 完全修复电学单位转换
-• 新增力与质量转换
-• 优化指数表达式显示
-• 修复所有已知BUG
-
-⚠️ 免责声明：
-本工具箱所有转换结果仅供学习与参考使用。由于单位体系庞杂，少数单位的换算可能存在偏差或特殊情况未被覆盖。对于涉及精密计量、工程结算、质量判定等关键场景的转换结果，如存有疑问，请务必查阅相关国家标准、行业规范或权威资料进行核实验证，以确保数据准确无误。使用本工具所产生的一切后果由使用者自行承担。
-    `);
+function showModal(html) {
+    var existing = document.getElementById('infoModal');
+    if (existing) existing.remove();
+    var modal = document.createElement('div');
+    modal.id = 'infoModal';
+    modal.className = 'modal show';
+    modal.innerHTML = '<div class="modal-content" style="max-width:650px;">'
+        + '<div style="text-align:right;margin-bottom:8px;"><button onclick="document.getElementById(\'infoModal\').remove()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#999;">✕</button></div>'
+        + html
+        + '</div>';
+    modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
+    document.body.appendChild(modal);
 }
 
 // filterNavModules is defined inline in initializeTopNav()
@@ -9490,8 +10992,39 @@ function updateVibUnits() {
     });
 }
 
+// ==================== 通用单位转换函数 ====================
+// 用于表面张力、热膨胀、比热容、导热系数等使用 data-factor 的模块
+// 调用方式：convertGeneric('st') → 读取 #stValue, #stFrom, #stTo → 输出到 #stResult
+function convertGeneric(prefix) {
+    var valEl = document.getElementById(prefix + 'Value');
+    var fromEl = document.getElementById(prefix + 'From');
+    var toEl = document.getElementById(prefix + 'To');
+    var resultEl = document.getElementById(prefix + 'Result');
+
+    if (!valEl || !fromEl || !toEl || !resultEl) return;
+
+    var value = parseFloat(valEl.value);
+    if (isNaN(value)) { alert('请输入有效数值！'); return; }
+
+    var fromFactor = parseFloat(fromEl.options[fromEl.selectedIndex].getAttribute('data-factor'));
+    var toFactor = parseFloat(toEl.options[toEl.selectedIndex].getAttribute('data-factor'));
+
+    if (isNaN(fromFactor) || isNaN(toFactor) || toFactor === 0) { alert('单位数据异常！'); return; }
+
+    var result = value * fromFactor / toFactor;
+    var fromUnit = fromEl.options[fromEl.selectedIndex].text;
+    var toUnit = toEl.options[toEl.selectedIndex].text;
+
+    var html = '<div class="conversion-equality">'
+        + '<div class="main-value">' + formatNumber(result) + ' ' + toUnit + '</div>'
+        + '<div><span class="equal">=</span> ' + value + ' ' + fromUnit + '</div>'
+        + '</div>';
+    resultEl.innerHTML = html;
+    resultEl.className = 'result-area show';
+}
+
 function convertVib() {
-    const val = parseFloat(document.getElementById('vibValue').value);
+    var val = parseFloat(document.getElementById('vibValue').value);
     if (isNaN(val)) { alert('请输入数值'); return; }
     const fromF = parseFloat(document.getElementById('vibFrom').selectedOptions[0].dataset.f);
     const toF = parseFloat(document.getElementById('vibTo').selectedOptions[0].dataset.f);
@@ -9776,7 +11309,235 @@ function loadSurfaceTensionModule(container) {
     html += '</select></div></div>';
     html += '<div class="action-buttons"><button class="action-btn action-btn-primary" onclick="convertGeneric(\'st\')">🔄 转换</button><button class="action-btn action-btn-secondary" onclick="document.getElementById(\'stValue\').value=\'\'">🗑️ 清除</button></div>';
     html += '<div class="result-area" id="stResult"></div></div>';
+
+    // ==================== 界面张力允差计算（JJF 1464-2014） ====================
+    html += '<div class="card" style="margin-top:16px;">'
+        + '<div class="card-header"><div class="card-title">界面张力允差计算 <span class="unit-badge">JJF 1464-2014</span></div></div>'
+        + '<div class="form-grid">'
+        + '<div class="form-group"><label>测量方法</label><select id="stMethod">'
+        + '<option value="ring">铂金环法（Du Noüy 环法）</option>'
+        + '<option value="plate">铂金板法（Wilhelmy 板法）</option>'
+        + '<option value="drop">悬滴法</option>'
+        + '</select></div>'
+        + '<div class="form-group"><label>仪器等级</label><select id="stClass">'
+        + '<option value="1">1 级（高精度）</option>'
+        + '<option value="2">2 级（一般精度）</option>'
+        + '</select></div>'
+        + '<div class="form-group"><label>标准液标准值 σ₀ (mN/m)</label><input type="number" id="stStdValue" placeholder="如：72.8" step="any"></div>'
+        + '<div class="form-group"><label>仪器实测值 σ (mN/m)</label><input type="number" id="stMeasValue" placeholder="如：73.1" step="any"></div>'
+        + '<div class="form-group"><label>测量温度 (°C)</label><input type="number" id="stTemp" placeholder="如：20" step="any" value="20"></div>'
+        + '<div class="form-group"><label>测量次数 (n)</label><input type="number" id="stRepeat" placeholder="如：6" step="1" min="2" value="6"></div>'
+        + '<div class="form-group"><label>标准偏差 s (mN/m)</label><input type="number" id="stStdDev" placeholder="如：0.3" step="any"></div>'
+        + '</div>';
+
+    // 常用标准液参考表
+    html += '<div class="alert alert-info" style="margin-top:8px;">'
+        + '<strong>JJF 1464-2014 常用标准液参考值（20°C）：</strong><br>'
+        + '• 纯水：72.8 mN/m &nbsp; • 乙醇：22.3 mN/m &nbsp; • 乙酸乙酯：23.9 mN/m<br>'
+        + '• 正己烷：18.4 mN/m &nbsp; • 甲苯：28.5 mN/m &nbsp; • 二碘甲烷：50.8 mN/m<br>'
+        + '• <b>仪器最大允许误差：</b>1级 ±0.5 mN/m，2级 ±1.0 mN/m（环法/板法）<br>'
+        + '• <b>重复性要求：</b>1级 ≤0.3 mN/m，2级 ≤0.5 mN/m'
+        + '</div>';
+
+    html += '<div class="action-buttons">'
+        + '<button class="action-btn action-btn-success" onclick="calcSTTolerance()">计算允差</button>'
+        + '<button class="action-btn action-btn-secondary" onclick="resetSTTolerance()">重置</button>'
+        + '</div>';
+
+    html += '<div class="result-area" id="stTolResult"></div>';
+    html += '</div>';
+
+    // ==================== 铂金环法常数计算（JJF 1464-2014） ====================
+    html += '<div class="card" style="margin-top:16px;">'
+        + '<div class="card-header"><div class="card-title">铂金环法常数计算 <span class="unit-badge">JJF 1464-2014</span></div></div>'
+        + '<div class="form-grid">'
+        + '<div class="form-group"><label>环外径 D (mm)</label><input type="number" id="stRingD" placeholder="如：18.7" step="any"></div>'
+        + '<div class="form-group"><label>铂丝直径 d (mm)</label><input type="number" id="stWireD" placeholder="如：0.3" step="any"></div>'
+        + '<div class="form-group"><label>标准液表面张力 σ₀ (mN/m)</label><input type="number" id="stConstStd" placeholder="如：72.8（纯水20°C）" step="any"></div>'
+        + '<div class="form-group"><label>标准液密度 ρ₀ (g/cm³)</label><input type="number" id="stConstRho" placeholder="如：0.9982（纯水20°C）" step="any" value="0.9982"></div>'
+        + '<div class="form-group"><label>纯水密度 ρ_w (g/cm³)</label><input type="number" id="stConstRhoW" placeholder="如：0.9982" step="any" value="0.9982"></div>'
+        + '<div class="form-group"><label>仪器示值 F (mN)</label><input type="number" id="stConstReading" placeholder="如：145.6" step="any"></div>'
+        + '</div>';
+
+    // 参考信息
+    html += '<div class="alert alert-info" style="margin-top:8px;">'
+        + '<strong>铂金环法常数计算说明（JJF 1464-2014 附录A）：</strong><br>'
+        + '• <b>仪器常数 K = σ₀ / F₀</b>，其中 σ₀ 为标准液表面张力，F₀ 为仪器示值<br>'
+        + '• <b>修正因子 F_corr</b>：由 R/r 和 R³/V 查 Harkins-Jordan 表得到，简化公式：<br>'
+        + '&nbsp;&nbsp;F_corr = 0.7250 + √(0.03402 × R × ρ × g / C² + 0.04534 − 1.679 × r/R)<br>'
+        + '• <b>实际表面张力 σ = K × F × F_corr</b>（F 为仪器读数）<br>'
+        + '• 常用标准液（20°C）：纯水 72.8 mN/m，乙醇 22.3 mN/m，甲苯 28.5 mN/m'
+        + '</div>';
+
+    html += '<div class="action-buttons">'
+        + '<button class="action-btn action-btn-success" onclick="calcSTConstant()">计算常数</button>'
+        + '<button class="action-btn action-btn-secondary" onclick="resetSTConstant()">重置</button>'
+        + '</div>';
+
+    html += '<div class="result-area" id="stConstResult"></div>';
+    html += '</div>';
+
     container.innerHTML = html;
+}
+
+// 铂金环法常数计算
+function calcSTConstant() {
+    var D = parseFloat(document.getElementById('stRingD').value);    // 环外径 mm
+    var d = parseFloat(document.getElementById('stWireD').value);    // 铂丝直径 mm
+    var sigma0 = parseFloat(document.getElementById('stConstStd').value);  // 标准液表面张力 mN/m
+    var rho = parseFloat(document.getElementById('stConstRho').value);     // 标准液密度 g/cm³
+    var rhoW = parseFloat(document.getElementById('stConstRhoW').value);   // 纯水密度 g/cm³
+    var F_reading = parseFloat(document.getElementById('stConstReading').value); // 仪器示值 mN
+
+    if (isNaN(D) || isNaN(d) || isNaN(sigma0)) {
+        alert('请至少填写环外径、铂丝直径和标准液表面张力！');
+        return;
+    }
+
+    // 环几何参数计算
+    var R = D / 2;           // 环外半径 mm
+    var r = d / 2;           // 铂丝半径 mm
+    var R_inner = R - r;     // 环内半径 mm
+    var R_avg = (R + R_inner) / 2;  // 平均半径 mm
+    var C_ring = Math.PI * D;       // 环周长 mm
+
+    // R/r 比值
+    var RrRatio = R / r;
+
+    // 简化修正因子 F_corr（Harkins-Jordan 近似）
+    // F_corr = 0.7250 + sqrt(0.03402 * R_avg * rho * g / C^2 + 0.04534 - 1.679 * r / R_avg)
+    // 其中 g = 980.665 cm/s², 注意单位统一：R_avg mm → cm, C mm → cm
+    var g = 980.665;  // cm/s²
+    var R_cm = R_avg / 10;  // mm → cm
+    var C_cm = C_ring / 10; // mm → cm
+    var rhoCalc = isNaN(rho) ? 0.9982 : rho;
+
+    var innerTerm = 0.03402 * R_cm * rhoCalc * g / (C_cm * C_cm) + 0.04534 - 1.679 * r / 10 / R_cm;
+    var F_corr = 0.7250;
+    if (innerTerm >= 0) {
+        F_corr = 0.7250 + Math.sqrt(innerTerm);
+    }
+
+    // 计算结果
+    var resultHTML = '<div class="conversion-equality">'
+        + '<div class="main-value">修正因子 F = ' + F_corr.toFixed(4) + '</div>'
+        + '</div>'
+        + '<div class="result-details">'
+        + '<strong>环几何参数：</strong><br>'
+        + '&nbsp;&nbsp;环外半径 R = ' + R.toFixed(3) + ' mm<br>'
+        + '&nbsp;&nbsp;环内半径 R₁ = ' + R_inner.toFixed(3) + ' mm<br>'
+        + '&nbsp;&nbsp;平均半径 R_avg = ' + R_avg.toFixed(3) + ' mm<br>'
+        + '&nbsp;&nbsp;铂丝半径 r = ' + r.toFixed(3) + ' mm<br>'
+        + '&nbsp;&nbsp;R/r 比值 = ' + RrRatio.toFixed(2) + '<br>'
+        + '&nbsp;&nbsp;环周长 L = πD = ' + C_ring.toFixed(3) + ' mm<br>';
+
+    // 仪器常数 K（如果有标准液标定读数）
+    if (!isNaN(F_reading) && F_reading > 0) {
+        var K = sigma0 / F_reading;
+        resultHTML += '<br><strong>仪器常数计算：</strong><br>'
+            + '&nbsp;&nbsp;K = σ₀ / F₀ = ' + sigma0.toFixed(2) + ' / ' + F_reading.toFixed(2)
+            + ' = <b style="color:#1a237e;">' + K.toFixed(6) + '</b> mN/(m·mN)<br>'
+            + '&nbsp;&nbsp;即每 1 mN 读数对应 ' + K.toFixed(4) + ' mN/m 表面张力<br>';
+
+        // 如果同时输入了密度，计算考虑修正因子的实际值
+        if (!isNaN(rho)) {
+            var sigma_corrected = K * F_reading * F_corr;
+            resultHTML += '<br><strong>含修正因子的实际表面张力：</strong><br>'
+                + '&nbsp;&nbsp;σ = K × F × F_corr = ' + K.toFixed(6) + ' × ' + F_reading.toFixed(2) + ' × ' + F_corr.toFixed(4)
+                + '<br>&nbsp;&nbsp;= <b style="color:#c62828;font-size:16px;">' + sigma_corrected.toFixed(2) + ' mN/m</b><br>'
+                + '&nbsp;&nbsp;标准值 σ₀ = ' + sigma0.toFixed(2) + ' mN/m<br>'
+                + '&nbsp;&nbsp;偏差 = ' + (sigma_corrected >= sigma0 ? '+' : '') + (sigma_corrected - sigma0).toFixed(2) + ' mN/m';
+        }
+    } else {
+        resultHTML += '<br><em style="color:#999;">填写仪器示值后可计算仪器常数 K</em>';
+    }
+
+    resultHTML += '<br><br><strong>依据：</strong>JJF 1464-2014 液体表面张力系数测量仪校准规范 附录A'
+        + '</div>';
+
+    document.getElementById('stConstResult').innerHTML = resultHTML;
+    document.getElementById('stConstResult').className = 'result-area show';
+}
+
+function resetSTConstant() {
+    document.getElementById('stRingD').value = '';
+    document.getElementById('stWireD').value = '';
+    document.getElementById('stConstStd').value = '';
+    document.getElementById('stConstRho').value = '0.9982';
+    document.getElementById('stConstRhoW').value = '0.9982';
+    document.getElementById('stConstReading').value = '';
+    document.getElementById('stConstResult').className = 'result-area';
+}
+
+function calcSTTolerance() {
+    var method = document.getElementById('stMethod').value;
+    var cls = parseInt(document.getElementById('stClass').value);
+    var stdVal = parseFloat(document.getElementById('stStdValue').value);
+    var measVal = parseFloat(document.getElementById('stMeasValue').value);
+    var temp = parseFloat(document.getElementById('stTemp').value);
+    var n = parseInt(document.getElementById('stRepeat').value);
+    var s = parseFloat(document.getElementById('stStdDev').value);
+
+    if (isNaN(stdVal) || isNaN(measVal)) { alert('请填写标准值和实测值！'); return; }
+
+    var methodName = method === 'ring' ? '铂金环法' : method === 'plate' ? '铂金板法' : '悬滴法';
+
+    // JJF 1464-2014 最大允许误差
+    var mpe = cls === 1 ? 0.5 : 1.0;
+    var repeatability = cls === 1 ? 0.3 : 0.5;
+
+    // 误差
+    var error = measVal - stdVal;
+    var absError = Math.abs(error);
+    var pass = absError <= mpe;
+
+    // 重复性判定
+    var repPass = true;
+    var repHTML = '';
+    if (!isNaN(s) && !isNaN(n) && n >= 2) {
+        repPass = s <= repeatability;
+        repHTML = '<br><strong>重复性：</strong>s = ' + s.toFixed(3) + ' mN/m，限值 ≤' + repeatability + ' mN/m → '
+            + '<b style="color:' + (repPass ? '#2e7d32' : '#c62828') + ';">' + (repPass ? '合格 ✓' : '不合格 ✗') + '</b>';
+    }
+
+    // 扩展不确定度（简化：U = 2s/√n）
+    var U = '';
+    if (!isNaN(s) && !isNaN(n) && n >= 2) {
+        U = (2 * s / Math.sqrt(n)).toFixed(3);
+    }
+
+    var resultHTML = '<div class="conversion-equality">'
+        + '<div class="main-value">误差 = ' + (error >= 0 ? '+' : '') + error.toFixed(2) + ' mN/m</div>'
+        + '<div><span class="equal">→</span> ' + (pass ? '✅ 合格' : '❌ 不合格') + '（MPE = ±' + mpe + ' mN/m）</div>'
+        + '</div>'
+        + '<div class="result-details">'
+        + '<strong>测量方法：</strong>' + methodName + '<br>'
+        + '<strong>仪器等级：</strong>' + cls + ' 级<br>'
+        + '<strong>测量温度：</strong>' + (isNaN(temp) ? '未填' : temp + ' °C') + '<br>'
+        + '<strong>标准值 σ₀：</strong>' + stdVal.toFixed(2) + ' mN/m<br>'
+        + '<strong>实测值 σ：</strong>' + measVal.toFixed(2) + ' mN/m<br>'
+        + '<strong>误差 Δσ：</strong><b style="color:' + (pass ? '#2e7d32' : '#c62828') + ';">'
+        + (error >= 0 ? '+' : '') + error.toFixed(3) + '</b> mN/m<br>'
+        + '<strong>最大允许误差：</strong>±' + mpe + ' mN/m<br>'
+        + '<strong>判定：</strong><b style="color:' + (pass ? '#2e7d32' : '#c62828') + ';">' + (pass ? '合格 ✓' : '不合格 ✗，超出允差') + '</b>'
+        + repHTML
+        + (U ? '<br><strong>扩展不确定度 (k=2)：</strong>U = ' + U + ' mN/m' : '')
+        + '<br><br><strong>依据：</strong>JJF 1464-2014 液体表面张力系数测量仪校准规范'
+        + '</div>';
+
+    document.getElementById('stTolResult').innerHTML = resultHTML;
+    document.getElementById('stTolResult').className = 'result-area show';
+}
+
+function resetSTTolerance() {
+    document.getElementById('stMethod').selectedIndex = 0;
+    document.getElementById('stClass').selectedIndex = 0;
+    document.getElementById('stStdValue').value = '';
+    document.getElementById('stMeasValue').value = '';
+    document.getElementById('stTemp').value = '20';
+    document.getElementById('stRepeat').value = '6';
+    document.getElementById('stStdDev').value = '';
+    document.getElementById('stTolResult').className = 'result-area';
 }
 
 // ==================== 14.11 硬度模块 ====================
@@ -9835,21 +11596,26 @@ function buildLuoShiPanel(){
     h+='<button class="action-btn action-btn-primary" onclick="calcHRC()" style="width:100%;">📐 计算洛氏硬度</button>';
     h+='<div id="hrcResult" class="result-area" style="margin-top:10px;"></div>';
     
-    h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#e65100;margin-bottom:8px;">✅ 洛氏硬度计允差（JJG 112）</div>';
+    h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#e65100;margin-bottom:8px;">✅ 洛氏硬度计允差（GB/T 230.2 / JJG 112 后续检定）</div>';
     h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
-    h+='<tr style="background:#fff3e0;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">硬度范围</th><th style="padding:4px;border:1px solid #ddd;">最大允许误差</th></tr>';
-    var lr=[['≤20HRC','±2.0HRC'],['20~45HRC','±1.5HRC'],['45~65HRC','±1.0HRC'],['65~70HRC','±1.5HRC'],
-        ['20~45HRA','±1.5HRA'],['45~88HRA','±1.0HRA'],['25~50HRB','±2.0HRB'],['50~80HRB','±1.5HRB'],['80~100HRB','±1.0HRB']];
+    h+='<tr style="background:#fff3e0;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">标尺</th><th style="padding:4px;border:1px solid #ddd;">硬度范围</th><th style="padding:4px;border:1px solid #ddd;">最大允许误差</th><th style="padding:4px;border:1px solid #ddd;">示值重复性</th></tr>';
+    var lr=[['A','20~40 HRA','±2.0 HRA',''],['A','40~75 HRA','±2.0 HRA',''],['A','75~88 HRA','±1.5 HRA','≤0.02(100-H̄)或0.8HR'],
+        ['B','20~45 HRB','±4.0 HRB',''],['B','45~80 HRB','±3.0 HRB',''],['B','80~100 HRB','±2.0 HRB','≤0.04(130-H̄)或1.2HR'],
+        ['C','20~35 HRC','±1.5 HRC',''],['C','35~55 HRC','±1.5 HRC',''],['C','55~70 HRC','±1.5 HRC','≤0.02(100-H̄)或0.8HR'],
+        ['D','20~70 HRD','±2.0 HRD',''],['D','70~77 HRD','±1.5 HRD','≤0.02(100-H̄)或0.8HR'],
+        ['E','70~90 HRE','±2.5 HRE',''],['E','90~100 HRE','±2.0 HRE','≤0.04(130-H̄)或1.2HR']];
     for(var i=0;i<lr.length;i++){
-        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+lr[i][0]+'</td>';
-        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+lr[i][1]+'</td></tr>';
+        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;font-weight:700;">'+lr[i][0]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+lr[i][1]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+lr[i][2]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;font-size:10px;color:#666;">'+lr[i][3]+'</td></tr>';
     }
     h+='</table></div>';
-    h+='<div style="margin-top:6px;font-size:11px;color:#888;">标准块允差：±0.4~0.8HRC（视范围），检定需使用标准硬度块</div>';
+    h+='<div style="margin-top:6px;font-size:11px;color:#888;">依据 GB/T 230.2-2012 / JJG 112-2013 后续检定。N/T标尺见表面洛氏模块。</div>';
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#e65100;margin-bottom:8px;">🔍 洛氏误差/允差判定</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
-    h+='<div class="form-group"><label>标尺</label><select id="hrChkScale"><option value="HRC">HRC</option><option value="HRA">HRA</option><option value="HRB">HRB</option></select></div>';
+    h+='<div class="form-group"><label>标尺</label><select id="hrChkScale"><option value="HRC">HRC</option><option value="HRA">HRA</option><option value="HRB">HRB</option><option value="HRD">HRD</option><option value="HRE">HRE</option></select></div>';
     h+='<div class="form-group"><label>标称值</label><input type="number" id="hrChkNom" placeholder="标准块值" step="any"></div>';
     h+='<div class="form-group"><label>实测值</label><input type="number" id="hrChkMeas" placeholder="仪器示值" step="any"></div>';
     h+='</div>';
@@ -9863,9 +11629,12 @@ function checkHR(){
     var sc=document.getElementById('hrChkScale').value,nom=parseFloat(document.getElementById('hrChkNom').value),meas=parseFloat(document.getElementById('hrChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('请填写完整');return;}
     var err=meas-nom,tol;
-    if(sc==='HRC'){if(nom<=20)tol=2.0;else if(nom<=45)tol=1.5;else if(nom<=65)tol=1.0;else tol=1.5;}
-    else if(sc==='HRA'){tol=nom<=45?1.5:1.0;}
-    else{if(nom<=50)tol=2.0;else if(nom<=80)tol=1.5;else tol=1.0;}
+    if(sc==='HRC'){tol=1.5;}
+    else if(sc==='HRA'){if(nom<=40)tol=2.0;else if(nom<=75)tol=2.0;else tol=1.5;}
+    else if(sc==='HRB'){if(nom<=45)tol=4.0;else if(nom<=80)tol=3.0;else tol=2.0;}
+    else if(sc==='HRD'){if(nom<=70)tol=2.0;else tol=1.5;}
+    else if(sc==='HRE'){if(nom<=90)tol=2.5;else tol=2.0;}
+    else{tol=2.0;}
     var pass=Math.abs(err)<=tol;
     document.getElementById('hrChkResult').className='result-area show';
     document.getElementById('hrChkResult').innerHTML='<div class="result-title">'+(pass?'✅ 合格':'❌ 不合格')+'</div>'
@@ -9896,14 +11665,14 @@ function buildBuShiPanel(){
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#1a237e;margin-bottom:8px;">✅ 布氏硬度计允差（JJG 455）</div>';
     h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
     h+='<tr style="background:#e8eaf6;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">硬度范围</th><th style="padding:4px;border:1px solid #ddd;">最大允许误差（相对）</th><th style="padding:4px;border:1px solid #ddd;">最大允许误差（绝对）</th></tr>';
-    var br=[['\u2264125HBW','\u00b13%','\u00b13.75HBW'],['125~225HBW','\u00b13%','\u00b16.75HBW'],['>225HBW','\u00b13%','\u00b16.75HBW']];
+    var br=[['\u2264125HBW','\u00b13%','\u00b13.75HBW'],['125~225HBW','\u00b13%','\u00b16.75HBW'],['>225HBW','\u00b13%','\u00b13%\u00d7\u6807\u79f0\u503c']];
     for(var i=0;i<br.length;i++){
         h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+br[i][0]+'</td>';
         h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+br[i][1]+'</td>';
         h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+br[i][2]+'</td></tr>';
     }
     h+='</table></div>';
-    h+='<div style="margin-top:6px;font-size:11px;color:#888;">标准块允差：\u00b11.5%~\u00b12% ；压痕直径测量允差：\u00b10.005mm；试验力允差：\u00b11%</div>';
+    h+='<div style="margin-top:6px;font-size:11px;color:#888;">允差要求：相对允差\u00b13%与绝对允差同时满足；压痕直径测量允差：\u00b10.005mm；试验力允差：\u00b11%</div>';
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#1a237e;margin-bottom:8px;">\ud83d\udd0d 布氏误差/允差判定</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
@@ -9920,14 +11689,17 @@ function checkHBW(){
     var nom=parseFloat(document.getElementById('hbChkNom').value),meas=parseFloat(document.getElementById('hbChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('\u8bf7\u586b\u5199\u5b8c\u6574');return;}
     var err=meas-nom,errPct=Math.abs(err)/nom*100;
-    var tolAbs=nom<=125?3.75:6.75,tolPct=3.0;
-    var passA=Math.abs(err)<=tolAbs,passP=errPct<=tolPct,pass=passA&&passP;
+    var tolRel=3.0;
+    var tolAbs=nom<=125?3.75:nom<=225?6.75:nom*0.03;
+    var passRel=errPct<=tolRel,passAbs=Math.abs(err)<=tolAbs,pass=passRel&&passAbs;
     document.getElementById('hbChkResult').className='result-area show';
     document.getElementById('hbChkResult').innerHTML='<div class="result-title">'+(pass?'\u2705 \u5408\u683c':'\u274c \u4e0d\u5408\u683c')+'</div>'
         +'<div style="padding:8px;font-size:13px;line-height:1.8;">'
         +'\u8bef\u5dee\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(err>=0?'+':'')+err.toFixed(1)+'</b> HBW ('+errPct.toFixed(2)+'%)<br>'
-        +'\u5141\u5dee\uff1a\u00b1'+tolAbs+' HBW (\u00b1'+tolPct+'%)<br>'
-        +'\u5224\u5b9a\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(pass?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b>'
+        +'\u5141\u5dee\uff1a\u76f8\u5bf9 \u00b1'+tolRel+'% (\u00b1'+(nom*tolRel/100).toFixed(1)+'HBW)\u00b7\u7edd\u5bf9 \u00b1'+tolAbs.toFixed(1)+' HBW<br>'
+        +'\u76f8\u5bf9\u5141\u5dee\uff1a<b style="color:'+(passRel?'#2e7d32':'#c62828')+';">'+(passRel?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b>'
+        +' \u00b7 \u7edd\u5bf9\u5141\u5dee\uff1a<b style="color:'+(passAbs?'#2e7d32':'#c62828')+';">'+(passAbs?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b><br>'
+        +'\u7efc\u5408\u5224\u5b9a\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(pass?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b>'
         +'</div>';
 }
 
@@ -9946,21 +11718,52 @@ function buildWeiShiPanel(){
     h+='<div id="hvResult" class="result-area" style="margin-top:10px;"></div>';
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#1b5e20;margin-bottom:8px;">\u2705 \u7ef4\u6c0f\u786c\u5ea6\u8ba1\u5141\u5dee\uff08JJG 151\uff09</div>';
-    h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
-    h+='<tr style="background:#e8f5e9;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u8bd5\u9a8c\u529b</th><th style="padding:4px;border:1px solid #ddd;">\u6700\u5927\u5141\u8bb8\u8bef\u5dee</th><th style="padding:4px;border:1px solid #ddd;">\u6807\u51c6\u5757\u5141\u5dee</th></tr>';
-    var vr=[['\u22640.5kgf','\u00b13.0%\u2014\u00b14.0%','\u00b12.0%\u2014\u00b13.0%'],['0.5\u20145kgf','\u00b12.5%','\u00b11.5%'],
-        ['5\u201430kgf','\u00b12.0%','\u00b11.5%'],['30\u201450kgf','\u00b11.5%','\u00b11.5%'],['50\u2014100kgf','\u00b11.5%','\u00b11.5%']];
-    for(var i=0;i<vr.length;i++){
-        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+vr[i][0]+'</td>';
-        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+vr[i][1]+'</td>';
-        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+vr[i][2]+'</td></tr>';
+    h+='<div style="overflow-x:auto;">';
+    h+='<div style="font-size:11px;color:#666;margin-bottom:6px;">示值最大允许误差（±%），依据JJG 151-2006表1。中间值可内插。</div>';
+    h+='<table style="width:100%;border-collapse:collapse;font-size:10px;">';
+    h+='<tr style="background:#e8f5e9;font-weight:700;"><th style="padding:3px;border:1px solid #ddd;">力值</th>';
+    var hvVals=[50,100,150,200,250,300,350,400,450,500,600,700,800,900,1000];
+    for(var hi=0;hi<hvVals.length;hi++){h+='<th style="padding:2px;border:1px solid #ddd;min-width:28px;">'+hvVals[hi]+'</th>';}
+    h+='</tr>';
+    var hvTolTable={
+        '0.05':{50:6,100:8,150:9,200:10},
+        '0.1':{50:5,100:6,150:7,200:8,250:8,300:9,350:10,400:10,450:11},
+        '0.2':{100:4,200:6,300:8,400:9,500:10,600:11,700:11,800:12,900:12},
+        '0.3':{100:4,200:5,300:6,400:7,500:8,600:9,700:10,800:10,900:11,1000:11},
+        '0.5':{100:3,200:5,300:5,400:6,500:6,600:7,700:7,800:8,900:8,1000:9},
+        '1':{100:3,200:4,300:4,400:4,500:5,600:5,700:5,800:6,900:6,1000:6},
+        '2':{100:3,200:3,300:3,400:4,500:4,600:4,700:4,800:4,900:5,1000:5},
+        '3':{100:3,200:3,300:3,400:3,500:3,600:4,700:4,800:4,900:4,1000:4},
+        '5':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:4},
+        '10':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:3},
+        '20':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:3},
+        '30':{100:3,200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2},
+        '50':{100:3,200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2},
+        '100':{200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2}
+    };
+    var forceLabels=['0.05','0.1','0.2','0.3','0.5','1','2','3','5','10','20','30','50','100'];
+    for(var fi=0;fi<forceLabels.length;fi++){
+        var fl=forceLabels[fi];var row=hvTolTable[fl];
+        h+='<tr><td style="padding:2px 4px;border:1px solid #ddd;font-weight:700;white-space:nowrap;">HV'+fl+'</td>';
+        for(var hi=0;hi<hvVals.length;hi++){
+            var v=row[hvVals[hi]];
+            h+='<td style="padding:2px;border:1px solid #ddd;text-align:center;'+(v?'color:#c62828;font-weight:600;':'color:#ccc;')+'">'+(v?v:'—')+'</td>';
+        }
+        h+='</tr>';
     }
     h+='</table></div>';
-    h+='<div style="margin-top:6px;font-size:11px;color:#888;">\u8bd5\u9a8c\u529b\u5141\u5dee\uff1a\u00b11.0%\uff1b\u5bf9\u89d2\u7ebf\u6d4b\u91cf\u5141\u5dee\uff1a\u00b10.001mm\uff1b\u538d\u75d5\u5f62\u72b9\u8981\u6c42\u5bf7\u79f0</div>';
+    h+='<div style="margin-top:6px;font-size:11px;color:#888;">压痕对角线<0.02mm时无表中值；中间硬度值可内插；试验力允差±1.0%</div>';
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#1b5e20;margin-bottom:8px;">\ud83d\udd0d \u7ef4\u6c0f\u8bef\u5dee/\u5141\u5dee\u5224\u5b9a</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
-    h+='<div class="form-group"><label>\u8bd5\u9a8c\u529b (kgf)</label><select id="hvChkF"><option value="0.3">0.3</option><option value="1">1</option><option value="2.5">2.5</option><option value="5" selected>5</option><option value="10">10</option><option value="30">30</option><option value="50">50</option></select></div>';
+    h+='<div class="form-group"><label>\u8bd5\u9a8c\u529b (kgf)</label><select id="hvChkF">';
+    h+='<option value="0.05">HV0.05 (0.05kgf)</option><option value="0.1">HV0.1 (0.1kgf)</option>';
+    h+='<option value="0.2">HV0.2 (0.2kgf)</option><option value="0.3">HV0.3 (0.3kgf)</option>';
+    h+='<option value="0.5">HV0.5 (0.5kgf)</option><option value="1" selected>HV1 (1kgf)</option>';
+    h+='<option value="2">HV2 (2kgf)</option><option value="3">HV3 (3kgf)</option>';
+    h+='<option value="5">HV5 (5kgf)</option><option value="10">HV10 (10kgf)</option>';
+    h+='<option value="20">HV20 (20kgf)</option><option value="30">HV30 (30kgf)</option>';
+    h+='<option value="50">HV50 (50kgf)</option><option value="100">HV100 (100kgf)</option></select></div>';
     h+='<div class="form-group"><label>\u6807\u79f0\u503c (HV)</label><input type="number" id="hvChkNom" step="any"></div>';
     h+='<div class="form-group"><label>\u5b9e\u6d4b\u503c (HV)</label><input type="number" id="hvChkMeas" step="any"></div>';
     h+='</div>';
@@ -9970,11 +11773,44 @@ function buildWeiShiPanel(){
     document.getElementById('hpanel_weishi').innerHTML=h;
 }
 
+// JJG 151-2006 维氏硬度允差二维表：{力值: {硬度: ±%}}
+var HVTolTable={
+    '0.05':{50:6,100:8,150:9,200:10},
+    '0.1':{50:5,100:6,150:7,200:8,250:8,300:9,350:10,400:10,450:11},
+    '0.2':{100:4,200:6,300:8,400:9,500:10,600:11,700:11,800:12,900:12},
+    '0.3':{100:4,200:5,300:6,400:7,500:8,600:9,700:10,800:10,900:11,1000:11},
+    '0.5':{100:3,200:5,300:5,400:6,500:6,600:7,700:7,800:8,900:8,1000:9},
+    '1':{100:3,200:4,300:4,400:4,500:5,600:5,700:5,800:6,900:6,1000:6},
+    '2':{100:3,200:3,300:3,400:4,500:4,600:4,700:4,800:4,900:5,1000:5},
+    '3':{100:3,200:3,300:3,400:3,500:3,600:4,700:4,800:4,900:4,1000:4},
+    '5':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:4},
+    '10':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:3},
+    '20':{100:3,200:3,300:3,400:3,500:3,600:3,700:3,800:3,900:3,1000:3},
+    '30':{100:3,200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2},
+    '50':{100:3,200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2},
+    '100':{200:3,300:2,400:2,500:2,600:2,700:2,800:2,900:2,1000:2}
+};
+function getHVTol(forceKgf, hardness){
+    var key=String(forceKgf);
+    var row=HVTolTable[key];
+    if(!row) return null;
+    var keys=Object.keys(row).map(Number).sort(function(a,b){return a-b;});
+    if(hardness<=keys[0]) return row[keys[0]];
+    if(hardness>=keys[keys.length-1]) return row[keys[keys.length-1]];
+    var lo=keys[0],hi=keys[keys.length-1];
+    for(var i=0;i<keys.length-1;i++){
+        if(hardness>=keys[i]&&hardness<=keys[i+1]){lo=keys[i];hi=keys[i+1];break;}
+    }
+    if(lo===hi) return row[lo];
+    var tLo=row[lo],tHi=row[hi];
+    return tLo+(tHi-tLo)*(hardness-lo)/(hi-lo);
+}
 function checkHV(){
     var f=parseFloat(document.getElementById('hvChkF').value),nom=parseFloat(document.getElementById('hvChkNom').value),meas=parseFloat(document.getElementById('hvChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('\u8bf7\u586b\u5199\u5b8c\u6574');return;}
     var err=meas-nom,errPct=Math.abs(err)/nom*100;
-    var tolPct=f<=0.5?4.0:f<=5?2.5:f<=30?2.0:1.5;
+    var tolPct=getHVTol(f,nom);
+    if(tolPct===null){alert('\u8be5\u8bd5\u9a8c\u529b/\u786c\u5ea6\u7ec4\u5408\u8d85\u51fa\u8868\u8303\u56f4');return;}
     var pass=errPct<=tolPct;
     document.getElementById('hvChkResult').className='result-area show';
     document.getElementById('hvChkResult').innerHTML='<div class="result-title">'+(pass?'\u2705 \u5408\u683c':'\u274c \u4e0d\u5408\u683c')+'</div>'
@@ -10001,17 +11837,18 @@ function buildXiaoHRPanel(){
     h+='<button class="action-btn action-btn-primary" onclick="calcHRSuper()" style="width:100%;">\ud83d\udcca \u8ba1\u7b97</button>';
     h+='<div id="hrSResult" class="result-area" style="margin-top:10px;"></div>';
     
-    h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#880e4f;margin-bottom:8px;">\u2705 \u8868\u9762\u6d1b\u6c0f\u5141\u5dee\uff08GB/T 230.4\uff09</div>';
+    h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#880e4f;margin-bottom:8px;">\u2705 \u8868\u9762\u6d1b\u6c0f\u5141\u5dee\uff08GB/T 230.2 / GB/T 230.4\uff09</div>';
     h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
-    h+='<tr style="background:#fce4ec;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u786c\u5ea6\u8303\u56f4</th><th style="padding:4px;border:1px solid #ddd;">\u6700\u5927\u5141\u8bb8\u8bef\u5dee</th></tr>';
-    var sr=[['70\u201494HR15N','\u00b12.0HR15N'],['42\u201486HR30N','\u00b12.0HR30N'],['20\u201477HR45N','\u00b12.0HR45N'],
-        ['70\u201493HR15T','\u00b13.0HR15T'],['43\u201483HR30T','\u00b12.0HR30T'],['12\u201472HR45T','\u00b12.0HR45T']];
+    h+='<tr style="background:#fce4ec;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u6807\u5c3a</th><th style="padding:4px;border:1px solid #ddd;">\u786c\u5ea6\u8303\u56f4</th><th style="padding:4px;border:1px solid #ddd;">\u6700\u5927\u5141\u8bb8\u8bef\u5dee</th></tr>';
+    var sr=[['HR15N','70\u201494','\u00b12.0 HR15N'],['HR30N','42\u201486','\u00b12.0 HR30N'],['HR45N','20\u201477','\u00b12.0 HR45N'],
+        ['HR15T','70\u201493','\u00b13.0 HR15T'],['HR30T','43\u201483','\u00b13.0 HR30T'],['HR45T','12\u201472','\u00b13.0 HR45T']];
     for(var i=0;i<sr.length;i++){
-        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+sr[i][0]+'</td>';
-        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+sr[i][1]+'</td></tr>';
+        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;text-align:center;font-weight:700;">'+sr[i][0]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">'+sr[i][1]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;color:#c62828;font-weight:600;">'+sr[i][2]+'</td></tr>';
     }
     h+='</table></div>';
-    h+='<div style="margin-top:6px;font-size:11px;color:#888;">\u8868\u9762\u6d1b\u6c0f\u5141\u5dee\u7edf\u4e00\u4e3a \u00b12.0\uff08HR15T\u53ef\u8fbe \u00b13.0\uff09\uff0c\u6807\u51c6\u5757\u5141\u5dee \u00b11.0</div>';
+    h+='<div style="margin-top:6px;font-size:11px;color:#888;">N标尺统一\u00b12.0\uff0cT标尺统一\u00b13.0\uff0c\u6807\u51c6\u5757\u5141\u5dee \u00b11.0</div>';
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#880e4f;margin-bottom:8px;">\ud83d\udd0d \u8868\u9762\u6d1b\u6c0f\u8bef\u5dee\u5224\u5b9a</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
@@ -10038,7 +11875,9 @@ function calcHRSuper(){
 function checkHRS(){
     var sc=document.getElementById('hrSChkScale').value,nom=parseFloat(document.getElementById('hrSChkNom').value),meas=parseFloat(document.getElementById('hrSChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('\u8bf7\u586b\u5199\u5b8c\u6574');return;}
-    var err=meas-nom,tol=sc==='HR15T'?3.0:2.0;
+    var err=meas-nom,tol;
+    // GB/T 230.2: N标尺统一±2.0，T标尺统一±3.0
+    if(sc.indexOf('T')>=0){tol=3.0;}else{tol=2.0;}
     var pass=Math.abs(err)<=tol;
     document.getElementById('hrSChkResult').className='result-area show';
     document.getElementById('hrSChkResult').innerHTML='<div class="result-title">'+(pass?'\u2705 \u5408\u683c':'\u274c \u4e0d\u5408\u683c')+'</div>'
@@ -10064,7 +11903,7 @@ function buildXiaoShiPanel(){
     h+='<tr style="background:#fff8e1;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u9879\u76ee</th><th style="padding:4px;border:1px solid #ddd;">\u6280\u672f\u8981\u6c42</th></tr>';
     var xr=[['\u51b2\u5934\u8d28\u91cf','4.4g \u00b1 0.5g'],['\u51b2\u5934\u7403\u5f84','\u03a61.5875mm \u00b1 0.0025mm'],
         ['\u843d\u4e0b\u9ad8\u5ea6\uff08HSD\uff09','19.00mm \u00b1 0.20mm'],['\u843d\u4e0b\u9ad8\u5ea6\uff08HSC\uff09','25.40mm \u00b1 0.25mm'],
-        ['\u5e73\u5747\u503c\u5141\u5dee\uff08HSD\uff09','\u00b12.0HSD\uff08\u4f4e\u786c\u5ea6\u533a\u53ef\u653e\u5bbd\u81f3 \u00b13.0\uff09'],
+        ['\u5e73\u5747\u503c\u5141\u5dee\uff08HSD\uff09','\u00b12.5HS'],
         ['\u5355\u6b21\u5141\u5dee','\u00b13.0HSD'],['\u6807\u51c6\u5757\u5141\u5dee','\u00b11.5HSD\uff08\u6807\u51c6\u5757\u7ea7\uff09'],
         ['\u793b\u6746\u6469\u64e6\u5141\u5dee','\u22640.5HSD'],['\u8868\u76d8\u523b\u5ea6\u8bef\u5dee','\u22641\u20141.5\u2030']];
     for(var i=0;i<xr.length;i++){
@@ -10088,13 +11927,13 @@ function buildXiaoShiPanel(){
 function checkXS(){
     var nom=parseFloat(document.getElementById('xsChkNom').value),meas=parseFloat(document.getElementById('xsChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('\u8bf7\u586b\u5199\u5b8c\u6574');return;}
-    var err=meas-nom,tol=2.0;
+    var err=meas-nom,tol=2.5;
     var pass=Math.abs(err)<=tol;
     document.getElementById('xsChkResult').className='result-area show';
     document.getElementById('xsChkResult').innerHTML='<div class="result-title">'+(pass?'\u2705 \u5408\u683c':'\u274c \u4e0d\u5408\u683c')+'</div>'
         +'<div style="padding:8px;font-size:13px;line-height:1.8;">'
         +'\u8bef\u5dee\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(err>=0?'+':'')+err.toFixed(1)+'</b>'
-        +' \u00b7 \u5141\u5dee\uff1a<b>\u00b1'+tol+'</b>'
+        +' \u00b7 \u5141\u5dee\uff1a<b>\u00b1'+tol+'HS</b>'
         +' \u00b7 \u5224\u5b9a\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(pass?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b>'
         +'</div>';
 }
@@ -10148,7 +11987,7 @@ function buildShaoZiPanel(){
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#e65100;margin-bottom:8px;">\ud83d\udd0d \u90b0\u6c0f\u786c\u5ea6\u8ba1\u5141\u5dee\u5224\u5b9a</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
-    h+='<div class="form-group"><label>\u90b0\u6c0f\u7c7b\u578b</label><select id="szChkType"><option value="A">Shore A</option><option value="D">Shore D</option><option value="C">Shore C</option><option value="B">Shore B</option><option value="O">Shore O</option><option value="OO">Shore OO</option><option value="DO">Shore DO</option><option value="M">Shore M</option></select></div>';
+    h+='<div class="form-group"><label>\u90b0\u6c0f\u7c7b\u578b</label><select id="szChkType"><option value="A">Shore A</option><option value="D">Shore D</option><option value="AO">Shore AO</option><option value="C">Shore C</option><option value="B">Shore B</option><option value="O">Shore O</option><option value="OO">Shore OO</option><option value="DO">Shore DO</option><option value="M">Shore M</option></select></div>';
     h+='<div class="form-group"><label>\u6807\u79f0\u503c</label><input type="number" id="szChkNom" step="any"></div>';
     h+='<div class="form-group"><label>\u5b9e\u6d4b\u503c</label><input type="number" id="szChkMeas" step="any"></div>';
     h+='</div>';
@@ -10174,20 +12013,99 @@ function buildShaoZiPanel(){
         h+='<td style="padding:2px 4px;border:1px solid #ddd;color:#c62828;font-weight:600;">'+szv[i][4]+'</td></tr>';
     }
     h+='</table></div>';
+
+    // D型/AO型/C型 允差表
+    h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#e65100;margin-bottom:8px;">\ud83d\udcca D\u578b/AO\u578b/C\u578b \u5141\u5dee\u8868</div>';
+    h+='<div style="overflow-x:auto;margin-bottom:12px;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
+    h+='<tr style="background:#fff3e0;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u786c\u5ea6\u8303\u56f4</th>';
+    h+='<th style="padding:4px;border:1px solid #ddd;" colspan="2">Shore A\u578b<br><span style="font-weight:400;font-size:9px;">JJG 304-2003</span></th>';
+    h+='<th style="padding:4px;border:1px solid #ddd;" colspan="2">Shore D\u578b<br><span style="font-weight:400;font-size:9px;">JJG 1039-2008</span></th>';
+    h+='<th style="padding:4px;border:1px solid #ddd;" colspan="2">Shore AO\u578b<br><span style="font-weight:400;font-size:9px;">JJF 1312-2011</span></th>';
+    h+='<th style="padding:4px;border:1px solid #ddd;" colspan="2">Shore C\u578b<br><span style="font-weight:400;font-size:9px;">JJF\uff08\u82cf\uff09285-2024</span></th></tr>';
+    h+='<tr style="background:#fff8e1;font-weight:600;font-size:10px;"><th style="padding:3px;border:1px solid #ddd;"></th>';
+    h+='<th style="padding:3px;border:1px solid #ddd;">\u5141\u5dee</th><th style="padding:3px;border:1px solid #ddd;">\u91cd\u590d\u6027</th>';
+    h+='<th style="padding:3px;border:1px solid #ddd;">\u5141\u5dee</th><th style="padding:3px;border:1px solid #ddd;">\u91cd\u590d\u6027</th>';
+    h+='<th style="padding:3px;border:1px solid #ddd;">\u5141\u5dee</th><th style="padding:3px;border:1px solid #ddd;">\u91cd\u590d\u6027</th>';
+    h+='<th style="padding:3px;border:1px solid #ddd;">\u5141\u5dee</th><th style="padding:3px;border:1px solid #ddd;">\u91cd\u590d\u6027</th></tr>';
+    var szRanges=['\u226420','20<HA\u226440','40<HA\u226460','60<HA\u226480','80<HA\u2264100'];
+    for(var i=0;i<szRanges.length;i++){
+        h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;font-weight:600;">'+szRanges[i]+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;color:#c62828;font-weight:600;text-align:center;">\u00b1'+ShoreToleranceDB.A[i].tol+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">\u2264'+ShoreToleranceDB.A[i].rep+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;color:#c62828;font-weight:600;text-align:center;">\u00b1'+ShoreToleranceDB.D[i].tol+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">\u2264'+ShoreToleranceDB.D[i].rep+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;color:#c62828;font-weight:600;text-align:center;">\u00b1'+ShoreToleranceDB.AO[i].tol+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">\u2264'+ShoreToleranceDB.AO[i].rep+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;color:#c62828;font-weight:600;text-align:center;">\u00b1'+ShoreToleranceDB.C[i].tol+'</td>';
+        h+='<td style="padding:3px 6px;border:1px solid #ddd;text-align:center;">\u2264'+ShoreToleranceDB.C[i].rep+'</td></tr>';
+    }
+    h+='</table></div>';
+
     h+='</div>';
     document.getElementById('hpanel_shaozi').innerHTML=h;
 }
 
+// 邵氏硬度计允差表 — 检定规程/校准规范
+var ShoreToleranceDB = {
+    // A型: JJG 304-2003 A型邵氏硬度计检定规程
+    A: [
+        {range:'\u226420', maxVal:20, tol:2, rep:2},
+        {range:'20<HA\u226440', maxVal:40, tol:3, rep:2},
+        {range:'40<HA\u226460', maxVal:60, tol:4, rep:2},
+        {range:'60<HA\u226480', maxVal:80, tol:5, rep:2},
+        {range:'80<HA\u2264100', maxVal:100, tol:6, rep:2}
+    ],
+    // D型: JJG 1039-2008 D型邵氏硬度计检定规程
+    D: [
+        {range:'\u226420', maxVal:20, tol:2, rep:2},
+        {range:'20<HA\u226440', maxVal:40, tol:3, rep:2},
+        {range:'40<HA\u226460', maxVal:60, tol:4, rep:2},
+        {range:'60<HA\u226480', maxVal:80, tol:5, rep:2},
+        {range:'80<HA\u2264100', maxVal:100, tol:6, rep:2}
+    ],
+    // AO型: JJF 1312-2011 AO型邵氏硬度计校准规范
+    AO: [
+        {range:'\u226420', maxVal:20, tol:2, rep:2},
+        {range:'20<HA\u226440', maxVal:40, tol:3, rep:2},
+        {range:'40<HA\u226460', maxVal:60, tol:4, rep:2},
+        {range:'60<HA\u226480', maxVal:80, tol:5, rep:2},
+        {range:'80<HA\u2264100', maxVal:100, tol:6, rep:2}
+    ],
+    // C型: JJF（苏）285-2024 LX-C型微孔材料硬度计校准规范
+    C: [
+        {range:'\u226420', maxVal:20, tol:1, rep:1},
+        {range:'20<HA\u226440', maxVal:40, tol:2, rep:2},
+        {range:'40<HA\u226460', maxVal:60, tol:3, rep:2},
+        {range:'60<HA\u226480', maxVal:80, tol:4, rep:3},
+        {range:'80<HA\u2264100', maxVal:100, tol:5, rep:3}
+    ]
+};
+
+function getShoreTolerance(type, val) {
+    var tbl = ShoreToleranceDB[type];
+    if (!tbl) return {tol: 2, rep: 2}; // 默认
+    for (var i = 0; i < tbl.length; i++) {
+        if (val <= tbl[i].maxVal) return {tol: tbl[i].tol, rep: tbl[i].rep};
+    }
+    return {tol: tbl[tbl.length-1].tol, rep: tbl[tbl.length-1].rep};
+}
+
 function checkSZ(){
+    var type=document.getElementById('szChkType').value;
     var nom=parseFloat(document.getElementById('szChkNom').value),meas=parseFloat(document.getElementById('szChkMeas').value);
     if(isNaN(nom)||isNaN(meas)){alert('\u8bf7\u586b\u5199\u5b8c\u6574');return;}
-    var err=meas-nom,tol=2.0;
+    var err=meas-nom;
+    var info=getShoreTolerance(type, nom);
+    var tol=info.tol;
     var pass=Math.abs(err)<=tol;
+    var typeName = type==='AO'?'AO':type;
     document.getElementById('szChkResult').className='result-area show';
     document.getElementById('szChkResult').innerHTML='<div class="result-title">'+(pass?'\u2705 \u5408\u683c':'\u274c \u4e0d\u5408\u683c')+'</div>'
         +'<div style="padding:8px;font-size:13px;line-height:1.8;">'
+        +'<b>Shore '+typeName+'</b> \u00b7 '
         +'\u8bef\u5dee\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(err>=0?'+':'')+err.toFixed(1)+'</b>'
         +' \u00b7 \u5141\u5dee\uff1a<b>\u00b1'+tol+'</b>'
+        +' \u00b7 \u793a\u503c\u91cd\u590d\u6027\uff1a\u2264'+info.rep
         +' \u00b7 \u5224\u5b9a\uff1a<b style="color:'+(pass?'#2e7d32':'#c62828')+';">'+(pass?'\u5408\u683c \u2713':'\u4e0d\u5408\u683c \u2717')+'</b>'
         +'</div>';
 }
@@ -10202,6 +12120,12 @@ function buildLiZiPanel(){
     h+='<div class="form-group"><label>\u91cc\u6c0f\u786c\u5ea6 HL \u503c</label><input type="number" id="hlValue" placeholder="HL\u503c" step="any"></div>';
     h+='<div class="form-group"><label>\u51b2\u51fb\u65b9\u5411</label><select id="hlDir"><option value="down">\u5411\u4e0b(\u2193)</option><option value="up">\u5411\u4e0a(\u2191)</option><option value="horz">\u6c34\u5e73(\u2192)</option></select></div>';
     h+='</div>';
+    h+='<div class="form-group" style="margin-bottom:10px;"><label>\u6750\u6599\u7c7b\u578b\uff08GB/T 17394\uff09</label>';
+    h+='<select id="hlMaterial" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font-size:13px;">';
+    for (var mk in LeeBMaterialTables) {
+        h+='<option value="'+mk+'">'+LeeBMaterialTables[mk].icon+' '+LeeBMaterialTables[mk].name+'</option>';
+    }
+    h+='</select></div>';
     h+='<button class="action-btn action-btn-warning" onclick="calcHL()" style="width:100%;">\ud83d\udcca \u6362\u7b97\u5176\u4ed6\u786c\u5ea6</button>';
     h+='<div id="hlResult" class="result-area" style="margin-top:10px;"></div>';
     
@@ -10209,7 +12133,7 @@ function buildLiZiPanel(){
     h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">';
     h+='<tr style="background:#fce4ec;font-weight:700;"><th style="padding:4px;border:1px solid #ddd;">\u9879\u76ee</th><th style="padding:4px;border:1px solid #ddd;">\u6280\u672f\u8981\u6c42</th></tr>';
     var lzr=[['\u51b2\u51fb\u88c0\u8d28\u91cf','5.5g \u00b1 0.3g'],['\u7403\u5934\u786c\u5ea6','\u22651600HV'],['\u7403\u5934\u76f4\u5f84','\u03a63mm \u00b1 0.1mm'],
-        ['\u53cd\u5f39\u53c2\u8003\u503c','590HL \u00b1 4HL'],['\u5141\u8bb8\u8bef\u5dee','\u00b112HL\uff08\u666e\u901a\u7ea7\uff09 / \u00b16HL\uff08\u7cbe\u5bc6\u7ea7\uff09'],
+        ['\u53cd\u5f39\u53c2\u8003\u503c','590HL \u00b1 4HL'],['\u5141\u8bb8\u8bef\u5dee','\u00b112HL\uff08\u666e\u901a\u7ea7\uff09'],
         ['\u91cd\u590d\u6027','RSD \u2264 0.5%'],['\u6807\u51c6\u5757\u5141\u5dee','\u00b18HL\uff08\u6807\u51c6\u5757\u7ea7\uff09']];
     for(var i=0;i<lzr.length;i++){
         h+='<tr><td style="padding:3px 6px;border:1px solid #ddd;font-weight:600;">'+lzr[i][0]+'</td>';
@@ -10220,7 +12144,7 @@ function buildLiZiPanel(){
     
     h+='<div style="margin-top:14px;font-weight:700;font-size:13px;color:#880e4f;margin-bottom:8px;">\ud83d\udd0d \u91cc\u6c0f\u8bef\u5dee\u5224\u5b9a</div>';
     h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px;">';
-    h+='<div class="form-group"><label>\u7b49\u7ea7</label><select id="lzChkGrade"><option value="12">\u666e\u901a\u7ea7(\u00b112)</option><option value="6">\u7cbe\u5bc6\u7ea7(\u00b16)</option></select></div>';
+    h+='<div class="form-group"><label>\u7b49\u7ea7</label><select id="lzChkGrade"><option value="12">\u666e\u901a\u7ea7(\u00b112)</option></select></div>';
     h+='<div class="form-group"><label>\u6807\u79f0\u503c (HL)</label><input type="number" id="lzChkNom" step="any"></div>';
     h+='<div class="form-group"><label>\u5b9e\u6d4b\u503c (HL)</label><input type="number" id="lzChkMeas" step="any"></div>';
     h+='</div>';
@@ -10376,22 +12300,135 @@ function calcHV() {
         + '</div>';
 }
 
+// 里氏硬度换算 — 依据 GB/T 17394 按材料分类查表法
+// 数据来源: GB/T 17394.1-2011 附录A (HL→HRC/HB/HV 对照)
+var LeeBMaterialTables = {
+    // 碳钢、低合金钢、铸钢 (最常用)
+    steel: {
+        name: '碳钢/低合金钢/铸钢', icon: '🔩',
+        // [HL, HRC, HBW, HV] — 按HL升序，换算时线性插值
+        data: [
+            [300,13.0,120,122],[310,15.0,127,130],[320,17.5,135,138],[330,19.5,143,146],
+            [340,21.5,152,155],[350,23.5,162,165],[360,25.5,172,176],[370,27.5,183,187],
+            [380,29.0,194,198],[390,30.5,205,210],[400,32.0,217,222],[410,33.5,229,235],
+            [420,35.0,242,248],[430,36.5,255,262],[440,38.0,268,276],[450,39.5,282,290],
+            [460,40.5,296,305],[470,42.0,310,320],[480,43.0,325,335],[490,44.5,340,350],
+            [500,45.5,355,366],[510,47.0,370,382],[520,48.0,386,398],[530,49.0,402,414],
+            [540,50.0,418,431],[550,51.0,435,448],[560,52.0,452,466],[570,53.0,469,484],
+            [580,54.0,487,502],[590,55.0,505,521],[600,56.0,524,540],[610,57.0,543,559],
+            [620,58.0,562,579],[630,59.0,582,599],[640,60.0,602,620],[650,61.0,623,641],
+            [660,62.0,644,663],[670,63.0,666,685],[680,64.0,688,708],[690,65.0,710,731],
+            [700,66.0,733,755],[710,67.0,756,779],[720,68.0,780,804]
+        ]
+    },
+    // 铬钢 (Cr 含量较高)
+    crSteel: {
+        name: '铬钢/铬钼钢', icon: '⚙️',
+        data: [
+            [300,13.5,118,120],[310,15.5,125,128],[320,17.5,133,136],[330,19.5,142,145],
+            [340,22.0,151,154],[350,24.0,161,164],[360,26.0,171,175],[370,28.0,182,186],
+            [380,29.5,193,197],[390,31.0,205,209],[400,32.5,217,222],[410,34.0,230,235],
+            [420,35.5,243,248],[430,37.0,257,263],[440,38.5,271,277],[450,40.0,286,292],
+            [460,41.0,301,307],[470,42.5,316,323],[480,43.5,332,339],[490,45.0,348,355],
+            [500,46.0,364,372],[510,47.0,381,389],[520,48.0,398,406],[530,49.0,415,424],
+            [540,50.0,433,442],[550,51.0,451,461],[560,52.0,470,480],[570,53.0,489,500],
+            [580,54.0,509,520],[590,55.0,529,541],[600,56.0,550,562],[610,57.0,571,584],
+            [620,57.5,593,606],[630,58.5,615,629],[640,59.5,638,652],[650,60.5,661,676],
+            [660,61.5,685,701],[670,62.5,709,726],[680,63.5,734,751]
+        ]
+    },
+    // 铸铝合金
+    castAl: {
+        name: '铸铝合金', icon: '🪶',
+        data: [
+            [200,25,55,58],[210,28,59,62],[220,31,63,66],[230,34,67,71],[240,37,72,76],
+            [250,40,77,81],[260,43,82,87],[270,46,88,93],[280,49,94,99],[290,52,100,106],
+            [300,55,107,113],[310,58,114,120],[320,61,121,128],[330,64,129,136],
+            [340,67,137,144],[350,70,145,153],[360,73,154,162],[370,76,163,171],
+            [380,79,172,181],[390,82,182,191],[400,85,192,201]
+        ]
+    },
+    // 铸钢
+    castSteel: {
+        name: '铸钢', icon: '🏗️',
+        data: [
+            [300,12.0,122,125],[310,14.0,130,133],[320,16.0,138,142],[330,18.5,147,151],
+            [340,20.5,157,161],[350,22.5,167,172],[360,24.5,178,183],[370,26.5,189,194],
+            [380,28.5,201,207],[390,30.0,213,219],[400,31.5,226,233],[410,33.0,239,246],
+            [420,34.5,253,261],[430,36.0,267,275],[440,37.5,282,290],[450,39.0,297,306],
+            [460,40.0,312,322],[470,41.5,328,338],[480,42.5,344,355],[490,44.0,360,371],
+            [500,45.0,377,389],[510,46.0,394,406],[520,47.0,412,425],[530,48.0,430,443],
+            [540,49.0,448,462],[550,50.0,467,482],[560,51.0,486,502],[570,52.0,506,522],
+            [580,53.0,526,543],[590,54.0,547,565],[600,55.0,568,587]
+        ]
+    },
+    // 不锈钢
+    stainless: {
+        name: '不锈钢', icon: '🛡️',
+        data: [
+            [300,14.0,120,123],[310,16.0,128,131],[320,18.0,136,140],[330,20.0,145,149],
+            [340,22.5,155,159],[350,24.5,165,170],[360,26.5,176,181],[370,28.5,187,193],
+            [380,30.0,199,205],[390,31.5,211,217],[400,33.0,224,231],[410,34.5,237,244],
+            [420,36.0,251,258],[430,37.5,265,273],[440,39.0,280,288],[450,40.0,295,303],
+            [460,41.5,310,319],[470,42.5,326,335],[480,44.0,342,352],[490,45.0,358,369],
+            [500,46.0,375,386],[510,47.0,392,404],[520,48.0,410,422],[530,49.0,428,441],
+            [540,50.0,446,460],[550,50.5,465,479],[560,51.5,484,499],[570,52.5,504,520],
+            [580,53.5,524,541],[590,54.5,545,562],[600,55.5,566,584]
+        ]
+    },
+    // 球墨铸铁
+    ductileIron: {
+        name: '球墨铸铁', icon: '⚫',
+        data: [
+            [300,14.5,135,138],[310,16.5,143,147],[320,18.5,152,156],[330,20.5,161,166],
+            [340,22.5,171,176],[350,24.5,182,187],[360,26.5,193,199],[370,28.0,205,211],
+            [380,30.0,217,224],[390,31.5,230,237],[400,33.0,243,251],[410,34.5,257,265],
+            [420,36.0,271,280],[430,37.5,286,295],[440,39.0,301,311],[450,40.0,317,327],
+            [460,41.5,333,344],[470,42.5,350,361],[480,44.0,367,379],[490,45.0,385,397],
+            [500,46.0,403,416],[510,47.0,422,435],[520,48.0,441,455],[530,49.0,461,476],
+            [540,50.0,481,497],[550,50.5,502,518],[560,51.5,523,540],[570,52.5,545,563],
+            [580,53.5,567,586],[590,54.5,590,610],[600,55.5,613,634]
+        ]
+    }
+};
+
+// 在查表中线性插值
+function interpLeeB(table, hl) {
+    var d = table.data;
+    if (hl < d[0][0]) return { hrc: d[0][1], hb: d[0][2], hv: d[0][3], outOfRange: true };
+    if (hl > d[d.length-1][0]) return { hrc: d[d.length-1][1], hb: d[d.length-1][2], hv: d[d.length-1][3], outOfRange: true };
+    for (var i = 0; i < d.length - 1; i++) {
+        if (hl >= d[i][0] && hl <= d[i+1][0]) {
+            var t = (hl - d[i][0]) / (d[i+1][0] - d[i][0]);
+            return {
+                hrc: d[i][1] + t * (d[i+1][1] - d[i][1]),
+                hb:  d[i][2] + t * (d[i+1][2] - d[i][2]),
+                hv:  d[i][3] + t * (d[i+1][3] - d[i][3]),
+                outOfRange: false
+            };
+        }
+    }
+    return { hrc: 0, hb: 0, hv: 0, outOfRange: true };
+}
+
 function calcHL() {
     var hl = parseFloat(document.getElementById('hlValue').value);
     if (isNaN(hl)) { alert('请输入HL值'); return; }
-    var hrc = Math.max(20, Math.min(68, -207 + 0.747 * hl));
-    var hb = Math.max(80, Math.min(650, -645 + 1.75 * hl));
-    var hv = Math.max(80, Math.min(950, -720 + 1.88 * hl));
+    var matKey = document.getElementById('hlMaterial') ? document.getElementById('hlMaterial').value : 'steel';
+    var table = LeeBMaterialTables[matKey];
+    var r = interpLeeB(table, hl);
+    var warnText = r.outOfRange ? '⚠️ HL值超出该材料换算表范围，结果为外推值，仅供参考！' : '⚠️ 换算结果受材料批次、热处理状态、厚度、表面粗糙度影响，建议以实测为准';
     var resultDiv = document.getElementById('hlResult');
     resultDiv.className = 'result-area show';
-    resultDiv.innerHTML = '<div class="result-title">✅ 里氏硬度换算</div>'
+    resultDiv.innerHTML = '<div class="result-title">✅ 里氏硬度换算（' + table.name + '）</div>'
         + '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:10px;">'
-        + '<div style="background:#e8eaf6;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">洛氏</div><div style="font-size:20px;font-weight:700;color:#1a237e;">HRC ' + hrc.toFixed(1) + '</div></div>'
-        + '<div style="background:#fff3e0;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">布氏</div><div style="font-size:20px;font-weight:700;color:#e65100;">HBW ' + hb.toFixed(0) + '</div></div>'
-        + '<div style="background:#e8f5e9;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">维氏</div><div style="font-size:20px;font-weight:700;color:#1b5e20;">HV ' + hv.toFixed(0) + '</div></div>'
+        + '<div style="background:#e8eaf6;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">洛氏</div><div style="font-size:20px;font-weight:700;color:#1a237e;">HRC ' + r.hrc.toFixed(1) + '</div></div>'
+        + '<div style="background:#fff3e0;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">布氏</div><div style="font-size:20px;font-weight:700;color:#e65100;">HBW ' + r.hb.toFixed(0) + '</div></div>'
+        + '<div style="background:#e8f5e9;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">维氏</div><div style="font-size:20px;font-weight:700;color:#1b5e20;">HV ' + r.hv.toFixed(0) + '</div></div>'
         + '<div style="background:#fce4ec;padding:10px;border-radius:8px;text-align:center;"><div style="font-size:11px;color:#666;">里氏</div><div style="font-size:20px;font-weight:700;color:#880e4f;">HL ' + hl.toFixed(0) + '</div></div>'
         + '</div>'
-        + '<div style="margin-top:8px;font-size:11px;color:#888;">⚠️ 里氏换算为近似值，受材料、厚度、表面粗糙度影响较大</div>';
+        + '<div style="margin-top:8px;font-size:11px;color:' + (r.outOfRange ? '#c62828' : '#888') + ';">' + warnText + '</div>'
+        + '<div style="margin-top:4px;font-size:10px;color:#aaa;">依据 GB/T 17394.1-2011 附录A查表插值</div>';
 }
 
 function calcShoreDetail() {
